@@ -1,0 +1,71 @@
+---
+- name: Reset tunnel state
+  ansible.builtin.set_fact:
+    amnezia_client_up: false
+
+- name: Render compose file
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ amnezia_client_compose_dir }}/docker-compose.yml"
+    mode: "0644"
+
+- name: Start the client
+  ansible.builtin.command:
+    cmd: docker compose --project-directory {{ amnezia_client_compose_dir }} up --detach --pull never --remove-orphans{{ ' --force-recreate' if amnezia_client_conf.changed else '' }}
+  register: amnezia_client_up_result
+  failed_when: false
+  changed_when: (amnezia_client_up_result.stdout ~ amnezia_client_up_result.stderr) is search('Created|Recreated|Started')
+
+- name: Wait for the tunnel interface
+  ansible.builtin.shell: >-
+    for i in $(seq 1 {{ amnezia_client_wait }}); do
+    docker exec {{ amnezia_client_container_name }} ip -o link show dev {{ amnezia_client_interface }} && exit 0;
+    sleep 1; done; exit 1
+  register: amnezia_client_link
+  failed_when: false
+  changed_when: false
+  when: amnezia_client_up_result.rc == 0
+
+- name: Recreate the container when the tunnel did not come up
+  ansible.builtin.command:
+    cmd: docker compose --project-directory {{ amnezia_client_compose_dir }} up --detach --pull never --remove-orphans --force-recreate
+  register: amnezia_client_retry
+  failed_when: false
+  changed_when: (amnezia_client_retry.stdout ~ amnezia_client_retry.stderr) is search('Created|Recreated|Started')
+  when: amnezia_client_up_result.rc | default(1) == 0 and amnezia_client_link.rc != 0
+
+- name: Wait for the tunnel interface again
+  ansible.builtin.shell: >-
+    for i in $(seq 1 {{ amnezia_client_wait }}); do
+    docker exec {{ amnezia_client_container_name }} ip -o link show dev {{ amnezia_client_interface }} && exit 0;
+    sleep 1; done; exit 1
+  register: amnezia_client_link_retry
+  failed_when: false
+  changed_when: false
+  when: amnezia_client_retry.changed | default(false)
+
+- name: Tunnel is up
+  ansible.builtin.set_fact:
+    amnezia_client_up: true
+  when: amnezia_client_link.rc == 0 or amnezia_client_link_retry.rc | default(1) == 0
+
+- name: Collect logs of the failed container
+  ansible.builtin.command:
+    cmd: docker logs --tail 60 {{ amnezia_client_container_name }}
+  register: amnezia_client_failed_logs
+  failed_when: false
+  changed_when: false
+  when: not amnezia_client_up
+
+- name: Record the failure
+  ansible.builtin.set_fact:
+    amnezia_client_failures: "{{ amnezia_client_failures | default([]) + [amnezia_client_candidate_image ~ ': tunnel did not come up: ' ~ (amnezia_client_up_result.stderr | default('') | trim) ~ '\n' ~ (amnezia_client_failed_logs.stdout | default('') | trim)] }}"
+  when: not amnezia_client_up
+
+- name: Stop the failed container
+  ansible.builtin.command:
+    cmd: docker compose --project-directory {{ amnezia_client_compose_dir }} down --remove-orphans
+  register: amnezia_client_down
+  failed_when: false
+  changed_when: (amnezia_client_down.stdout ~ amnezia_client_down.stderr) is search('Removed|Stopping|Stopped')
+  when: not amnezia_client_up

@@ -1,0 +1,19 @@
+---
+amnezia_client_images:
+  - image: ghcr.io/ayastrebov/docker-amneziawg:latest
+    conf_dir: /config/wg_confs
+  - image: vernette/amneziawg:latest
+    conf_dir: /etc/amnezia/amneziawg
+  - image: drkivi/amneziawg-for-armv7:latest
+    conf_dir: /etc/amnezia/amneziawg
+  - image: wiktorbgu/amneziawg-mikrotik:latest
+    conf_dir: /etc/amnezia/amneziawg
+amnezia_client_compose_dir: /opt/amnezia-client
+amnezia_client_container_name: amnezia-client
+amnezia_client_restart_policy: unless-stopped
+amnezia_client_network_mode: bridge
+amnezia_client_interface: wg0
+amnezia_client_data_dir: /var/lib/amnezia-client
+amnezia_client_config: ""
+amnezia_client_drop_dns: true
+amnezia_client_wait: 60

@@ -1,0 +1,17 @@
+services:
+  amnezia-client:
+    image: {{ amnezia_client_candidate_image }}
+    container_name: {{ amnezia_client_container_name }}
+    restart: {{ amnezia_client_restart_policy }}
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    volumes:
+      - {{ amnezia_client_data_dir }}/confs:{{ amnezia_client_candidate_conf_dir }}:ro
+{% if amnezia_client_network_mode == "host" %}
+    network_mode: host
+{% else %}
+    sysctls:
+      - net.ipv4.conf.all.src_valid_mark=1
+{% endif %}

@@ -1,0 +1,27 @@
+---
+- name: Check amnezia client compose file
+  ansible.builtin.stat:
+    path: "{{ amnezia_client_compose_dir }}/docker-compose.yml"
+  register: amnezia_client_compose_file
+
+- name: Stop and remove the amnezia client container
+  ansible.builtin.command:
+    cmd: docker compose --project-directory {{ amnezia_client_compose_dir }} down --remove-orphans
+  register: amnezia_client_down
+  changed_when: (amnezia_client_down.stdout ~ amnezia_client_down.stderr) is search('Removed|Stopping|Stopped')
+  when: amnezia_client_compose_file.stat.exists
+
+- name: Stop loading tun module on boot
+  ansible.builtin.file:
+    path: /etc/modules-load.d/amnezia-client-tun.conf
+    state: absent
+
+- name: Remove host sysctl settings
+  ansible.builtin.file:
+    path: /etc/sysctl.d/90-amnezia-client.conf
+    state: absent
+
+- name: Remove amnezia client compose directory
+  ansible.builtin.file:
+    path: "{{ amnezia_client_compose_dir }}"
+    state: absent

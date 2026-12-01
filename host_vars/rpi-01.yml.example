@@ -11,6 +11,8 @@ extra_roles:
   # - authelia
   # - netbird
   # - oauth2_proxy
+  # - amnezia_server
+  # - amnezia_client
 
 # common_packages:
 #   - vim
@@ -55,6 +57,9 @@ extra_roles:
 # oauth2_proxy_whitelist_domains: [.example.com]
 
 # netbird_management_url: https://netbird.example.com   # self-hosted; empty = cloud
+
+# amnezia_server_endpoint: vpn.example.com   # address peers connect to; auto = public IP
+# amnezia_server_peers: [phone, laptop]      # one config per name in /var/lib/amnezia-server/peers
 
 hermes_agent_env:
   HERMES_LOG_LEVEL: info

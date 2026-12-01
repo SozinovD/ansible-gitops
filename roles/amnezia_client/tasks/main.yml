@@ -1,0 +1,91 @@
+---
+- name: Check that a client config is provided
+  ansible.builtin.fail:
+    msg: amnezia_client_config is not defined; put the peer config in /etc/ansible-gitops/secrets.yml
+  when: not amnezia_client_config
+
+- name: Detect the operating system family
+  ansible.builtin.set_fact:
+    amnezia_client_linux: "{{ (ansible_facts['system'] | default('Linux')) == 'Linux' }}"
+
+- name: Check for tun device
+  ansible.builtin.stat:
+    path: /dev/net/tun
+  register: amnezia_client_tun_device
+  when: amnezia_client_linux
+
+- name: Load tun kernel module
+  ansible.builtin.command:
+    cmd: modprobe tun
+  changed_when: true
+  when: amnezia_client_linux and not amnezia_client_tun_device.stat.exists
+
+- name: Persist tun module across reboots
+  ansible.builtin.copy:
+    content: "tun\n"
+    dest: /etc/modules-load.d/amnezia-client-tun.conf
+    mode: "0644"
+  when: amnezia_client_linux and not amnezia_client_tun_device.stat.exists
+
+- name: Re-check tun device
+  ansible.builtin.stat:
+    path: /dev/net/tun
+  register: amnezia_client_tun_device_after
+  when: amnezia_client_linux and not amnezia_client_tun_device.stat.exists
+
+- name: Fail if tun device is unavailable
+  ansible.builtin.fail:
+    msg: /dev/net/tun not found and modprobe tun did not help; enable the tun kernel module on the host
+  when: amnezia_client_linux and not amnezia_client_tun_device.stat.exists and not (amnezia_client_tun_device_after.stat.exists | default(false))
+
+- name: Create config directory
+  ansible.builtin.file:
+    path: "{{ amnezia_client_data_dir }}/confs"
+    state: directory
+    mode: "0750"
+
+- name: Enable source validation marking on the host
+  ansible.builtin.copy:
+    content: |
+      net.ipv4.conf.all.src_valid_mark = 1
+    dest: /etc/sysctl.d/90-amnezia-client.conf
+    mode: "0644"
+  register: amnezia_client_sysctl
+  when: amnezia_client_linux and amnezia_client_network_mode == "host"
+
+- name: Apply host sysctls
+  ansible.builtin.command:
+    cmd: sysctl -p /etc/sysctl.d/90-amnezia-client.conf
+  when: amnezia_client_sysctl.changed | default(false)
+
+- name: Create compose directory
+  ansible.builtin.file:
+    path: "{{ amnezia_client_compose_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Deploy client config
+  ansible.builtin.copy:
+    content: "{{ (amnezia_client_config | replace('\r\n', '\n') | regex_replace('(?m)^[ \t]*DNS[ \t]*=.*\n?', '') if amnezia_client_drop_dns else amnezia_client_config | replace('\r\n', '\n')) | trim }}\n"
+    dest: "{{ amnezia_client_data_dir }}/confs/{{ amnezia_client_interface }}.conf"
+    mode: "0600"
+  register: amnezia_client_conf
+
+- name: Try ready-made images until the tunnel is up
+  ansible.builtin.include_tasks: try_image.yml
+  loop: "{{ amnezia_client_images }}"
+  loop_control:
+    loop_var: amnezia_client_candidate
+    label: "{{ amnezia_client_candidate.image }}"
+
+- name: Report images that were skipped
+  ansible.builtin.debug:
+    msg: "amnezia_client: these ready-made images did not work and were skipped:\n{{ amnezia_client_failures | join('\n') }}"
+  when: amnezia_client_up | default(false) and amnezia_client_failures | default([]) | length > 0
+
+- name: Fail when no image brought the tunnel up
+  ansible.builtin.fail:
+    msg: |-
+      amnezia_client: none of the ready-made images brought {{ amnezia_client_interface }} up:
+      {{ amnezia_client_failures | default([]) | join('\n') }}
+  when: not amnezia_client_up | default(false)

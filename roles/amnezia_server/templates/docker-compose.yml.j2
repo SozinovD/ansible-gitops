@@ -1,0 +1,20 @@
+services:
+  amnezia-server:
+    image: {{ amnezia_server_candidate_image }}
+    container_name: {{ amnezia_server_container_name }}
+    restart: {{ amnezia_server_restart_policy }}
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    volumes:
+      - {{ amnezia_server_data_dir }}/confs:{{ amnezia_server_candidate_conf_dir }}:ro
+{% if amnezia_server_network_mode == "host" %}
+    network_mode: host
+{% else %}
+    sysctls:
+      - net.ipv4.ip_forward=1
+      - net.ipv4.conf.all.src_valid_mark=1
+    ports:
+      - "{{ amnezia_server_port }}:{{ amnezia_server_port }}/udp"
+{% endif %}

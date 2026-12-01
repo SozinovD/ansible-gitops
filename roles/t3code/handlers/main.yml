@@ -1,0 +1,10 @@
+---
+- name: Restart t3 code service
+  ansible.builtin.command:
+    cmd: "{{ t3code_bin }} service restart"
+  become: true
+  become_user: "{{ t3code_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "{{ t3code_runtime_dir }}"
+    T3CODE_HOME: "{{ t3code_base_dir }}"
+  when: t3code_service_before.stat.exists | default(false)

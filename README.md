@@ -153,6 +153,7 @@ assigned to the commit, so artifact and tag always match. Push a manual tag
 | [`portainer`](roles/portainer/) | Portainer CE for the local docker |
 | [`portainer_telegram`](roles/portainer_telegram/) | portainer-telegram as a Portainer stack |
 | [`hermes_agent`](roles/hermes_agent/) | hermes agent in docker |
+| [`t3code`](roles/t3code/) | T3 Code server with coding agents on the host |
 | [`pisugar`](roles/pisugar/) | PiSugar battery hat, low battery shutdown |
 | [`radxa_i2c3`](roles/radxa_i2c3/) | i2c3 on Zero 3 header pins 3/5 (Armbian overlay) |
 | [`wifi_hotspot`](roles/wifi_hotspot/) | sbc-wifi-hotspot in docker |
@@ -179,6 +180,7 @@ roles/oauth2_proxy/             oauth2-proxy, Google SSO for caddy sites
 roles/portainer/                Portainer CE (docker backend)
 roles/portainer_telegram/       portainer-telegram as a Portainer stack
 roles/hermes_agent/             hermes agent in docker
+roles/t3code/                   T3 Code server and agents on the host (systemd user service)
 roles/pisugar/                  PiSugar battery hat, low battery shutdown
 roles/radxa_i2c3/               i2c3 overlay for the Zero 3 40-pin header
 roles/wifi_hotspot/             sbc-wifi-hotspot in docker

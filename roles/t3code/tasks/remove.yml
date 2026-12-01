@@ -1,0 +1,52 @@
+---
+- name: Look up t3 code user
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ t3code_user }}"
+    fail_key: false
+  register: t3code_user_lookup
+
+- name: Remove t3 code as t3 code user
+  when: t3code_user_lookup.ansible_facts.getent_passwd[t3code_user] is not none
+  block:
+    - name: Set t3 code user facts
+      ansible.builtin.set_fact:
+        t3code_runtime_dir: "/run/user/{{ getent_passwd[t3code_user][1] }}"
+
+    - name: Check for t3 code launcher
+      ansible.builtin.stat:
+        path: "{{ t3code_bin }}"
+      register: t3code_launcher
+
+    - name: Remove t3 code service, launcher and runtimes
+      ansible.builtin.command:
+        cmd: "{{ t3code_bin }} uninstall --yes"
+      become: true
+      become_user: "{{ t3code_user }}"
+      environment:
+        XDG_RUNTIME_DIR: "{{ t3code_runtime_dir }}"
+        T3CODE_HOME: "{{ t3code_base_dir }}"
+      failed_when: false
+      when: t3code_launcher.stat.exists
+
+    - name: Remove t3 code service unit
+      ansible.builtin.file:
+        path: "{{ t3code_service_unit }}"
+        state: absent
+
+    - name: Remove t3 code launcher
+      ansible.builtin.file:
+        path: "{{ t3code_bin }}"
+        state: absent
+
+    - name: Check lingering for t3 code user
+      ansible.builtin.command:
+        cmd: loginctl show-user {{ t3code_user }} --property=Linger --value
+      register: t3code_linger
+      changed_when: false
+      failed_when: false
+
+    - name: Disable lingering for t3 code user
+      ansible.builtin.command:
+        cmd: loginctl disable-linger {{ t3code_user }}
+      when: t3code_linger.stdout == 'yes'

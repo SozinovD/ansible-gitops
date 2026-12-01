@@ -5,6 +5,7 @@ extra_roles:
   - common
   - portainer
   - hermes_agent
+  # - t3code
   # - pisugar
   # - wifi_hotspot
   # - caddy
@@ -60,6 +61,15 @@ extra_roles:
 
 # amnezia_server_endpoint: vpn.example.com   # address peers connect to; auto = public IP
 # amnezia_server_peers: [phone, laptop]      # one config per name in /var/lib/amnezia-server/peers
+
+# t3code: server for coding agents on the host, reachable over the VPN address
+# t3code_host: 100.64.0.5          # bind to the NetBird/Tailscale IP; empty = localhost only
+# t3code_lan: false                # true = listen on all LAN/tailnet addresses instead of t3code_host
+# t3code_version: latest           # or an exact version, e.g. 0.1.13
+# t3code_projects:
+#   - /home/t3code/projects/ansible-gitops
+# t3code_git_user_name: t3code
+# t3code_git_user_email: me@example.com
 
 hermes_agent_env:
   HERMES_LOG_LEVEL: info

@@ -1,0 +1,15 @@
+---
+galaxy_info:
+  author: SozinovD
+  description: T3 Code server and coding agents on the host, headless systemd user service
+  license: MIT
+  min_ansible_version: "2.14"
+  platforms:
+    - name: Debian
+      versions:
+        - bookworm
+    - name: Ubuntu
+      versions:
+        - noble
+
+dependencies: []

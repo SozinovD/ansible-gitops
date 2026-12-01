@@ -1,0 +1,206 @@
+---
+- name: Require supported platform
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'Debian'
+      - ansible_facts['architecture'] in ['aarch64', 'x86_64']
+      - t3code_user not in ['root', '']
+      - t3code_version == 'latest' or t3code_version is match('^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$')
+      - t3code_channel in ['stable', 'nightly']
+      - t3code_env.keys() | intersect(['T3CODE_PORT', 'T3CODE_HOST', 'T3CODE_LAN']) | length == 0
+    quiet: true
+
+- name: Check for systemd
+  ansible.builtin.stat:
+    path: /run/systemd/system
+  register: t3code_systemd
+
+- name: Require systemd
+  ansible.builtin.fail:
+    msg: t3 code runs as a systemd user service, systemd is not running on this host
+  when: not t3code_systemd.stat.exists
+
+- name: Install t3 code requirements
+  ansible.builtin.package:
+    name: "{{ t3code_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Ensure system message bus is running
+  ansible.builtin.systemd_service:
+    name: dbus
+    state: started
+
+- name: Look up t3 code user
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ t3code_user }}"
+    fail_key: false
+  register: t3code_user_lookup
+
+- name: Create t3 code user
+  ansible.builtin.user:
+    name: "{{ t3code_user }}"
+    home: "{{ t3code_home }}"
+    shell: "{{ t3code_shell }}"
+    create_home: true
+  when: t3code_user_lookup.ansible_facts.getent_passwd[t3code_user] is none
+
+- name: Read t3 code user ids
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ t3code_user }}"
+
+- name: Set t3 code user facts
+  ansible.builtin.set_fact:
+    t3code_uid: "{{ getent_passwd[t3code_user][1] }}"
+    t3code_gid: "{{ getent_passwd[t3code_user][2] }}"
+    t3code_runtime_dir: "/run/user/{{ getent_passwd[t3code_user][1] }}"
+
+- name: Require t3 code user home to match t3code_home
+  ansible.builtin.assert:
+    that: getent_passwd[t3code_user][4] == t3code_home
+    msg: "user {{ t3code_user }} has home {{ getent_passwd[t3code_user][4] }}, set t3code_home to that path"
+    quiet: true
+
+- name: Check lingering for t3 code user
+  ansible.builtin.command:
+    cmd: loginctl show-user {{ t3code_user }} --property=Linger --value
+  register: t3code_linger
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Enable lingering for t3 code user
+  ansible.builtin.command:
+    cmd: loginctl enable-linger {{ t3code_user }}
+  when: t3code_linger.stdout != 'yes'
+
+- name: Ensure t3 code user manager is running
+  ansible.builtin.systemd_service:
+    name: "user@{{ t3code_uid }}.service"
+    state: started
+
+- name: Wait for t3 code user manager bus
+  ansible.builtin.wait_for:
+    path: "{{ t3code_runtime_dir }}/bus"
+    timeout: 60
+
+- name: Create t3 code directory
+  ansible.builtin.file:
+    path: "{{ t3code_base_dir }}"
+    state: directory
+    owner: "{{ t3code_user }}"
+    group: "{{ t3code_gid }}"
+    mode: "0755"
+
+- name: Deploy t3 code git configuration
+  ansible.builtin.copy:
+    content: |
+      [user]
+          name = {{ t3code_git_user_name }}
+          email = {{ t3code_git_user_email }}
+    dest: "{{ t3code_home }}/.gitconfig"
+    owner: "{{ t3code_user }}"
+    group: "{{ t3code_gid }}"
+    mode: "0644"
+  when: t3code_git_user_name | length > 0 and t3code_git_user_email | length > 0
+
+- name: Create t3 code project directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ t3code_user }}"
+    group: "{{ t3code_gid }}"
+    mode: "0755"
+  loop: "{{ t3code_projects }}"
+
+- name: Check for installed t3 code service
+  ansible.builtin.stat:
+    path: "{{ t3code_service_unit }}"
+  register: t3code_service_before
+
+- name: Deploy t3 code service environment
+  ansible.builtin.template:
+    src: service.env.j2
+    dest: "{{ t3code_service_env }}"
+    owner: "{{ t3code_user }}"
+    group: "{{ t3code_gid }}"
+    mode: "0600"
+  no_log: true
+  notify: Restart t3 code service
+
+- name: Check for t3 code launcher
+  ansible.builtin.stat:
+    path: "{{ t3code_bin }}"
+  register: t3code_launcher
+
+- name: Download t3 code installer
+  ansible.builtin.get_url:
+    url: "{{ t3code_install_url }}"
+    dest: "{{ t3code_installer }}"
+    mode: "0755"
+  when: not t3code_launcher.stat.exists
+
+- name: Manage t3 code as t3 code user
+  block:
+    - name: Install t3 code
+      ansible.builtin.command:
+        cmd: sh {{ t3code_installer }}
+      environment: "{{ t3code_install_env }}"
+      when: not t3code_launcher.stat.exists
+
+    - name: Read installed t3 code version
+      ansible.builtin.command:
+        cmd: "{{ t3code_bin }} --version"
+      register: t3code_version_output
+      changed_when: false
+      check_mode: false
+
+    - name: Set installed t3 code version
+      ansible.builtin.set_fact:
+        t3code_installed_version: "{{ t3code_version_output.stdout | regex_replace('^t3 v', '') | trim }}"
+
+    - name: Update t3 code to the newest release
+      ansible.builtin.command:
+        cmd: "{{ t3code_bin }} update --channel {{ t3code_channel }} --yes"
+      register: t3code_update_latest
+      changed_when: t3code_update_latest.stdout is not search('already on')
+      when: t3code_version == 'latest'
+
+    - name: Pin t3 code version
+      ansible.builtin.command:
+        cmd: "{{ t3code_bin }} update {{ t3code_version }} --yes --allow-downgrade"
+      when: t3code_version != 'latest' and t3code_installed_version != t3code_version
+
+    - name: Install t3 code background service
+      ansible.builtin.command:
+        cmd: "{{ t3code_bin }} service install"
+      register: t3code_service_install
+      changed_when: t3code_service_install.stdout is not search('already installed')
+
+    - name: Apply t3 code service environment changes
+      ansible.builtin.meta: flush_handlers
+
+    - name: Wait for t3 code server
+      ansible.builtin.wait_for:
+        host: "{{ t3code_host | default('127.0.0.1', true) }}"
+        port: "{{ t3code_port }}"
+        timeout: 120
+
+    - name: Register t3 code projects
+      ansible.builtin.command:
+        cmd: "{{ t3code_bin }} project add {{ item }}"
+      register: t3code_project_add
+      until: t3code_project_add.rc == 0 or 'already exists' in (t3code_project_add.stdout ~ t3code_project_add.stderr)
+      retries: 3
+      delay: 5
+      failed_when: t3code_project_add.rc != 0 and 'already exists' not in (t3code_project_add.stdout ~ t3code_project_add.stderr)
+      changed_when: t3code_project_add.rc == 0
+      loop: "{{ t3code_projects }}"
+  become: true
+  become_user: "{{ t3code_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "{{ t3code_runtime_dir }}"
+    T3CODE_HOME: "{{ t3code_base_dir }}"

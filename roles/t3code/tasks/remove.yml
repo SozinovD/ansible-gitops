@@ -53,3 +53,8 @@
       ansible.builtin.command:
         cmd: loginctl disable-linger {{ t3code_user }}
       when: t3code_linger.stdout == 'yes'
+
+- name: Remove t3 code cli wrapper
+  ansible.builtin.file:
+    path: "{{ t3code_cli_wrapper_path }}"
+    state: absent

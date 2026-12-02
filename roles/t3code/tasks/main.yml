@@ -211,6 +211,21 @@
     XDG_RUNTIME_DIR: "{{ t3code_runtime_dir }}"
     T3CODE_HOME: "{{ t3code_base_dir }}"
 
+- name: Deploy t3 code cli wrapper
+  ansible.builtin.template:
+    src: cli-wrapper.sh.j2
+    dest: "{{ t3code_cli_wrapper_path }}"
+    owner: root
+    group: root
+    mode: "0755"
+  when: t3code_cli_wrapper | bool
+
+- name: Remove t3 code cli wrapper
+  ansible.builtin.file:
+    path: "{{ t3code_cli_wrapper_path }}"
+    state: absent
+  when: not (t3code_cli_wrapper | bool)
+
 - name: Remove t3 code skills sync when repo url is empty
   ansible.builtin.include_tasks: skills-sync-remove.yml
   when: t3code_skills_repo_url | length == 0

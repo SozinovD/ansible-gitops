@@ -10,6 +10,9 @@ the device and are driven from the desktop, web or mobile app.
   (`curl https://t3.codes/install.sh`, sha256-verified, no Node.js needed)
   for `t3code_user` — T3 Code must not run as root, so `ansible-pull` (root)
   only prepares the user and runs `t3` through `become_user`.
+- Deploys `/usr/local/bin/t3` (`t3code_cli_wrapper`) that runs the CLI as
+  `t3code_user` through sudo, so admin shells can use `t3` directly instead
+  of `sudo -iu <t3code_user> t3 ...`.
 - Enables lingering for the user so its systemd user manager starts at boot,
   then runs `t3 service install` (`~/.config/systemd/user/t3code.service`,
   `Restart=always`).
@@ -41,11 +44,19 @@ as `t3code_user`. Then pair a client with a one-time code printed on the
 device:
 
 ```bash
-sudo -iu t3code t3 pair
+t3 pair
 ```
 
-For T3 Connect (relay, no VPN needed) sign in once as the user with
-`t3 up --connect --headless`. Check the setup with `t3 status`.
+The `/usr/local/bin/t3` wrapper runs the CLI as `t3code_user`; with
+`t3code_cli_wrapper: false` use `sudo -iu t3code t3 pair` instead.
+
+For T3 Connect (relay, no VPN needed) sign in once as the user:
+
+```bash
+t3 up --connect --headless
+```
+
+Check the setup with `t3 status`.
 
 ## Providers
 
@@ -124,6 +135,9 @@ t3code_git_user_email: me@example.com
 | `t3code_shell` | `/bin/bash` | login shell of a newly created user |
 | `t3code_base_dir` | `<t3code_home>/.t3` | T3 home (`T3CODE_HOME`): userdata, runtime, `service.env` |
 | `t3code_bin_dir` | `<t3code_home>/.local/bin` | where the `t3` launcher goes |
+| `t3code_bin` | `<t3code_bin_dir>/t3` | `t3` launcher path |
+| `t3code_cli_wrapper` | `true` | deploy `/usr/local/bin/t3` running the CLI as `t3code_user` (needs sudo) for admin shells |
+| `t3code_cli_wrapper_path` | `/usr/local/bin/t3` | path of that wrapper |
 | `t3code_service_env` | `<t3code_base_dir>/service.env` | rendered service environment file |
 | `t3code_service_unit` | `<t3code_home>/.config/systemd/user/t3code.service` | systemd user unit path |
 | `t3code_version` | `latest` | `latest` (track the channel) or an exact `X.Y.Z` |
@@ -155,10 +169,10 @@ t3code_git_user_email: me@example.com
 
 List the role in `remove_roles` in `/etc/ansible-gitops/roles.yml` (see root
 README "Local roles"). `t3 uninstall --yes` removes the service, the launcher
-and the downloaded runtimes; the skills sync timer, checkout and symlinks are
-removed too. Linger is disabled again. The user, its home
-with the projects and `~/.t3/userdata` (threads, settings) are kept and can be
-deleted manually.
+and the downloaded runtimes; the skills sync timer, checkout and symlinks and
+the `/usr/local/bin/t3` wrapper are removed too. Linger is disabled again. The
+user, its home with the projects and `~/.t3/userdata` (threads, settings) are
+kept and can be deleted manually.
 
 ## Dependencies
 

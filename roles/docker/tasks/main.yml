@@ -47,7 +47,15 @@
       - docker-buildx-plugin
       - docker-compose-plugin
     state: present
+  register: docker_install
   notify: Restart docker
+
+- name: Restart Docker socket after package change
+  ansible.builtin.systemd:
+    name: docker.socket
+    state: restarted
+    daemon_reload: true
+  when: docker_install is changed
 
 - name: Enable and start Docker
   ansible.builtin.systemd:

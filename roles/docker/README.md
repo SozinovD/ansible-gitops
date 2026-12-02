@@ -9,6 +9,9 @@ Docker Engine + docker compose plugin from the official Docker apt repository.
   (arm64 / armhf / amd64).
 - Installs `docker-ce`, `docker-ce-cli`, `containerd.io`,
   `docker-buildx-plugin`, `docker-compose-plugin`.
+- Restarts `docker.socket` when the packages change, so the daemon
+  gets a fresh socket (needed when Ubuntu's `docker.io` is replaced
+  by `docker-ce`).
 - Enables and starts the service.
 - Adds users from `docker_users` to the `docker` group
   (they need to re-login for it to take effect).

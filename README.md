@@ -145,7 +145,6 @@ assigned to the commit, so artifact and tag always match. Push a manual tag
 | [`common`](roles/common/) | base packages, shell aliases, editor, fail2ban |
 | [`docker`](roles/docker/) | Docker Engine + compose plugin |
 | [`amnezia_client`](roles/amnezia_client/) | AmneziaWG (Amnezia VPN) client in docker |
-| [`amnezia_server`](roles/amnezia_server/) | AmneziaWG (Amnezia VPN) server in docker |
 | [`authelia`](roles/authelia/) | Authelia SSO portal and forward-auth in docker |
 | [`caddy`](roles/caddy/) | Caddy reverse proxy in docker |
 | [`netbird`](roles/netbird/) | NetBird client (mesh VPN peer) in docker |
@@ -172,7 +171,6 @@ roles/ansible_pull/             installs ansible, service, and the update timer
 roles/common/                   base packages, shell aliases, editor, fail2ban
 roles/docker/                   Docker Engine + compose plugin
 roles/amnezia_client/           AmneziaWG (Amnezia VPN) client in docker
-roles/amnezia_server/           AmneziaWG (Amnezia VPN) server in docker
 roles/authelia/                 Authelia SSO portal in docker
 roles/caddy/                    Caddy reverse proxy in docker
 roles/netbird/                  NetBird client (mesh VPN peer) in docker

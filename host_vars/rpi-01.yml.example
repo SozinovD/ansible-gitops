@@ -12,7 +12,6 @@ extra_roles:
   # - authelia
   # - netbird
   # - oauth2_proxy
-  # - amnezia_server
   # - amnezia_client
 
 # common_packages:
@@ -58,9 +57,6 @@ extra_roles:
 # oauth2_proxy_whitelist_domains: [.example.com]
 
 # netbird_management_url: https://netbird.example.com   # self-hosted; empty = cloud
-
-# amnezia_server_endpoint: vpn.example.com   # address peers connect to; auto = public IP
-# amnezia_server_peers: [phone, laptop]      # one config per name in /var/lib/amnezia-server/peers
 
 # t3code: server for coding agents on the host, reachable over the VPN address
 # t3code_host: 100.64.0.5          # bind to the NetBird/Tailscale IP; empty = localhost only

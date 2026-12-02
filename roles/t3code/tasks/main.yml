@@ -242,8 +242,19 @@
     - name: Run initial t3 code skills sync
       ansible.builtin.command:
         cmd: "{{ t3code_skills_script }}"
+      register: t3code_skills_sync
+      changed_when: t3code_skills_sync.rc == 0
+      failed_when: false
       become: true
       become_user: "{{ t3code_user }}"
+
+    - name: Warn about failed initial t3 code skills sync
+      ansible.builtin.debug:
+        msg: >-
+          t3 code skills sync failed (rc={{ t3code_skills_sync.rc }}):
+          {{ (t3code_skills_sync.stderr ~ t3code_skills_sync.stdout) | trim }};
+          t3code-skills-sync.timer will retry
+      when: t3code_skills_sync.rc != 0
 
     - name: Install t3 code skills sync service
       ansible.builtin.template:

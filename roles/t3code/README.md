@@ -92,9 +92,11 @@ t3code_skills_repo_key: "/home/t3code/.ssh/id_ed25519"
 turn the sync off (its artifacts are removed on the next run). The key path
 is optional: with an empty `t3code_skills_repo_key` the sync tries without a
 key, and if that does not work it fails. The key must exist and be readable
-by `t3code_user` (a read-only deploy key is enough). A failed sync fails the
-ansible-pull run, so an unreachable repo is visible in
-`journalctl -u ansible-pull` and retried on the next timer tick.
+by `t3code_user` (a read-only deploy key is enough). A failed sync is
+non-blocking: the initial sync during the ansible-pull run only prints a
+warning, the sync service exits non-zero (visible in
+`systemctl --user status t3code-skills-sync.service`) and the timer retries
+on every tick.
 
 Diagnostics:
 

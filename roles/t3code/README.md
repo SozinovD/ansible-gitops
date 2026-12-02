@@ -24,6 +24,9 @@ the device and are driven from the desktop, web or mobile app.
   migrated the database in `~/.t3/userdata`.
 - Registers directories from `t3code_projects` with `t3 project add` (the
   apps cannot add projects on a remote host yet).
+- Optionally keeps the agents' skills in sync with a git repo on a systemd
+  user timer: skills are linked into the agents' global skill directories,
+  see "Skills sync".
 
 ## Remote access
 
@@ -61,6 +64,48 @@ from `/etc/ansible-gitops/secrets.yml` instead of an interactive login.
 Agents commit as `t3code_user`, set `t3code_git_user_name` /
 `t3code_git_user_email`.
 
+## Skills sync
+
+Optional. Keeps the agents' skills in sync with a git repo: a shallow
+checkout in `t3code_skills_repo_dir` updated on a systemd user timer
+(`t3code-skills-sync.timer`, default hourly) plus one initial sync during
+the ansible-pull run. Every skill — a directory with a `SKILL.md` one or
+two levels below the repo root (repo-root layout and a `skills/` subdirectory
+both work) — is symlinked into each directory of `t3code_skills_link_dirs`:
+
+- `~/.agents/skills` — the Agent Skills standard, read directly by Codex and
+  OpenCode;
+- `~/.claude/skills` — Claude Code (and OpenCode).
+
+That is where t3 code's `$` skill picker and the agents themselves look for
+user-scope skills. A skill with the same name that is not a symlink managed
+by the sync is never touched; skills removed from the repo lose their link.
+
+Both variables live in `/etc/ansible-gitops/secrets.yml`:
+
+```yaml
+t3code_skills_repo_url: "git@git.example.com:me/agent-skills.git"
+t3code_skills_repo_key: "/home/t3code/.ssh/id_ed25519"
+```
+
+`t3code_skills_repo_url` is required and enables the sync; leave it empty to
+turn the sync off (its artifacts are removed on the next run). The key path
+is optional: with an empty `t3code_skills_repo_key` the sync tries without a
+key, and if that does not work it fails. The key must exist and be readable
+by `t3code_user` (a read-only deploy key is enough). A failed sync is
+non-blocking: the initial sync during the ansible-pull run only prints a
+warning, the sync service exits non-zero (visible in
+`systemctl --user status t3code-skills-sync.service`) and the timer retries
+on every tick.
+
+Diagnostics:
+
+```bash
+sudo -iu t3code systemctl --user list-timers t3code-skills-sync.*
+sudo -iu t3code systemctl --user start t3code-skills-sync.service
+sudo -iu t3code journalctl --user -u t3code-skills-sync.service
+```
+
 ## Variables
 
 ```yaml
@@ -93,13 +138,25 @@ t3code_git_user_email: me@example.com
 | `t3code_projects` | `[]` | project directories created (owned by the user) and registered |
 | `t3code_git_user_name` | `""` | git `user.name` for the user; both git vars empty = skip |
 | `t3code_git_user_email` | `""` | git `user.email` for the user |
+| `t3code_skills_repo_url` | `""` | skills repo url; empty disables the sync (secret: secrets.yml) |
+| `t3code_skills_repo_key` | `""` | path to the ssh key for the skills repo; empty = try without a key (secret: secrets.yml) |
+| `t3code_skills_repo_dir` | `<t3code_base_dir>/skills-repo` | shallow checkout of the skills repo |
+| `t3code_skills_script` | `<t3code_base_dir>/skills-sync.sh` | sync script run by the timer |
+| `t3code_skills_env_file` | `<t3code_base_dir>/skills-sync.env` | repo url and key path for the script (0600) |
+| `t3code_skills_service_unit` | `<t3code_home>/.config/systemd/user/t3code-skills-sync.service` | sync service unit path |
+| `t3code_skills_timer_unit` | `<t3code_home>/.config/systemd/user/t3code-skills-sync.timer` | sync timer unit path |
+| `t3code_skills_link_dirs` | `~/.agents/skills`, `~/.claude/skills` | where skills are symlinked |
+| `t3code_skills_sync_interval` | `1h` | sync period |
+| `t3code_skills_sync_on_boot_sec` | `10min` | first sync delay after boot |
+| `t3code_skills_sync_randomized_delay` | `5min` | randomized delay of the sync timer |
 | `t3code_packages` | git, curl, ca-certificates, sudo, dbus, libpam-systemd | packages installed by the role (logind and the user manager need dbus and PAM) |
 
 ## Removal
 
 List the role in `remove_roles` in `/etc/ansible-gitops/roles.yml` (see root
 README "Local roles"). `t3 uninstall --yes` removes the service, the launcher
-and the downloaded runtimes; lingering is disabled again. The user, its home
+and the downloaded runtimes; the skills sync timer, checkout and symlinks are
+removed too. Linger is disabled again. The user, its home
 with the projects and `~/.t3/userdata` (threads, settings) are kept and can be
 deleted manually.
 

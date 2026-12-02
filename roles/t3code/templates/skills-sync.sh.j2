@@ -1,0 +1,50 @@
+#!/bin/sh
+set -eu
+
+env_file="{{ t3code_skills_env_file }}"
+if [ -f "$env_file" ]; then
+  . "$env_file"
+fi
+
+repo_url="${T3CODE_SKILLS_REPO_URL:-}"
+repo_key="${T3CODE_SKILLS_REPO_KEY:-}"
+repo_dir="{{ t3code_skills_repo_dir }}"
+
+if [ -z "$repo_url" ]; then
+  echo "t3code skills sync: repo url is not set" >&2
+  exit 1
+fi
+
+if [ -n "$repo_key" ]; then
+  if [ ! -r "$repo_key" ]; then
+    echo "t3code skills sync: ssh key $repo_key is not readable" >&2
+    exit 1
+  fi
+  export GIT_SSH_COMMAND="ssh -i '$repo_key' -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+fi
+
+if [ ! -d "$repo_dir/.git" ]; then
+  rm -rf "$repo_dir"
+  git clone --quiet --depth 1 "$repo_url" "$repo_dir"
+else
+  git -C "$repo_dir" remote set-url origin "$repo_url"
+  git -C "$repo_dir" fetch --quiet --depth 1 --prune origin '+refs/heads/*:refs/remotes/origin/*'
+  git -C "$repo_dir" remote set-head origin --auto
+fi
+
+git -C "$repo_dir" reset --hard origin/HEAD
+
+for link_dir in{% for dir in t3code_skills_link_dirs %} {{ dir | quote }}{% endfor %}; do
+  mkdir -p "$link_dir"
+  find "$link_dir" -maxdepth 1 -type l -lname "$repo_dir/*" -delete
+  find "$repo_dir" -mindepth 2 -maxdepth 3 -name SKILL.md -not -path "$repo_dir/.git/*" | while read -r skill_md; do
+    skill_dir=${skill_md%/*}
+    skill_name=${skill_dir##*/}
+    if [ -e "$link_dir/$skill_name" ] || [ -L "$link_dir/$skill_name" ]; then
+      continue
+    fi
+    ln -s "$skill_dir" "$link_dir/$skill_name"
+  done
+done
+
+echo "t3code skills sync: ok at $(git -C "$repo_dir" rev-parse --short HEAD)"

@@ -1,0 +1,55 @@
+---
+- name: Check for t3 code skills sync timer
+  ansible.builtin.stat:
+    path: "{{ t3code_skills_timer_unit }}"
+  register: t3code_skills_timer_check
+
+- name: Stop and disable t3 code skills sync timer
+  ansible.builtin.systemd_service:
+    name: t3code-skills-sync.timer
+    scope: user
+    state: stopped
+    enabled: false
+    daemon_reload: true
+  become: true
+  become_user: "{{ t3code_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "{{ t3code_runtime_dir }}"
+  failed_when: false
+  when: t3code_skills_timer_check.stat.exists
+
+- name: Remove t3 code skills sync artifacts
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ t3code_skills_timer_unit }}"
+    - "{{ t3code_skills_service_unit }}"
+    - "{{ t3code_skills_script }}"
+    - "{{ t3code_skills_env_file }}"
+    - "{{ t3code_skills_repo_dir }}"
+
+- name: Reload t3 code user manager
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+    scope: user
+  become: true
+  become_user: "{{ t3code_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "{{ t3code_runtime_dir }}"
+  failed_when: false
+  when: t3code_skills_timer_check.stat.exists
+
+- name: Check t3 code skills link directories
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: "{{ t3code_skills_link_dirs }}"
+  register: t3code_skills_link_dirs_check
+
+- name: Remove t3 code skills sync symlinks
+  ansible.builtin.command:
+    cmd: find {{ item.item | quote }} -maxdepth 1 -type l -lname {{ (t3code_skills_repo_dir ~ '/*') | quote }} -delete
+  loop: "{{ t3code_skills_link_dirs_check.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.stat.exists

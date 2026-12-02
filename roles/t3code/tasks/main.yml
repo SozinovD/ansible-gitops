@@ -8,6 +8,12 @@
       - t3code_version == 'latest' or t3code_version is match('^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$')
       - t3code_channel in ['stable', 'nightly']
       - t3code_env.keys() | intersect(['T3CODE_PORT', 'T3CODE_HOST', 'T3CODE_LAN']) | length == 0
+      - t3code_skills_repo_url is string
+      - t3code_skills_repo_key is string
+      - t3code_skills_repo_key is match('^$|^/')
+      - t3code_skills_link_dirs is sequence
+      - t3code_skills_link_dirs is not string
+      - t3code_skills_link_dirs | length > 0
     quiet: true
 
 - name: Check for systemd
@@ -204,3 +210,65 @@
   environment:
     XDG_RUNTIME_DIR: "{{ t3code_runtime_dir }}"
     T3CODE_HOME: "{{ t3code_base_dir }}"
+
+- name: Remove t3 code skills sync when repo url is empty
+  ansible.builtin.include_tasks: skills-sync-remove.yml
+  when: t3code_skills_repo_url | length == 0
+
+- name: Set up t3 code skills sync
+  when: t3code_skills_repo_url | length > 0
+  block:
+    - name: Deploy t3 code skills sync environment
+      ansible.builtin.copy:
+        content: |
+          T3CODE_SKILLS_REPO_URL={{ t3code_skills_repo_url | quote }}
+          {% if t3code_skills_repo_key | length > 0 %}
+          T3CODE_SKILLS_REPO_KEY={{ t3code_skills_repo_key | quote }}
+          {% endif %}
+        dest: "{{ t3code_skills_env_file }}"
+        owner: "{{ t3code_user }}"
+        group: "{{ t3code_gid }}"
+        mode: "0600"
+      no_log: true
+
+    - name: Deploy t3 code skills sync script
+      ansible.builtin.template:
+        src: skills-sync.sh.j2
+        dest: "{{ t3code_skills_script }}"
+        owner: "{{ t3code_user }}"
+        group: "{{ t3code_gid }}"
+        mode: "0755"
+
+    - name: Run initial t3 code skills sync
+      ansible.builtin.command:
+        cmd: "{{ t3code_skills_script }}"
+      become: true
+      become_user: "{{ t3code_user }}"
+
+    - name: Install t3 code skills sync service
+      ansible.builtin.template:
+        src: skills-sync.service.j2
+        dest: "{{ t3code_skills_service_unit }}"
+        owner: "{{ t3code_user }}"
+        group: "{{ t3code_gid }}"
+        mode: "0644"
+
+    - name: Install t3 code skills sync timer
+      ansible.builtin.template:
+        src: skills-sync.timer.j2
+        dest: "{{ t3code_skills_timer_unit }}"
+        owner: "{{ t3code_user }}"
+        group: "{{ t3code_gid }}"
+        mode: "0644"
+
+    - name: Enable and start t3 code skills sync timer
+      ansible.builtin.systemd_service:
+        name: t3code-skills-sync.timer
+        scope: user
+        enabled: true
+        state: started
+        daemon_reload: true
+      become: true
+      become_user: "{{ t3code_user }}"
+      environment:
+        XDG_RUNTIME_DIR: "{{ t3code_runtime_dir }}"

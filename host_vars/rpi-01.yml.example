@@ -70,6 +70,7 @@ extra_roles:
 #   - /home/t3code/projects/ansible-gitops
 # t3code_git_user_name: t3code
 # t3code_git_user_email: me@example.com
+# t3code_skills_sync_interval: 30min   # skills repo sync period (url and key path are secrets)
 
 hermes_agent_env:
   HERMES_LOG_LEVEL: info

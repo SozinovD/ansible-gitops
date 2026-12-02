@@ -1,0 +1,11 @@
+[Unit]
+Description=Periodically sync agent skills repo for t3 code
+
+[Timer]
+OnBootSec={{ t3code_skills_sync_on_boot_sec }}
+OnUnitActiveSec={{ t3code_skills_sync_interval }}
+RandomizedDelaySec={{ t3code_skills_sync_randomized_delay }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

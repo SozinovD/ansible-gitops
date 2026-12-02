@@ -19,6 +19,19 @@ t3code_env: {}
 t3code_projects: []
 t3code_git_user_name: ""
 t3code_git_user_email: ""
+t3code_skills_repo_url: ""
+t3code_skills_repo_key: ""
+t3code_skills_repo_dir: "{{ t3code_base_dir }}/skills-repo"
+t3code_skills_script: "{{ t3code_base_dir }}/skills-sync.sh"
+t3code_skills_env_file: "{{ t3code_base_dir }}/skills-sync.env"
+t3code_skills_service_unit: "{{ t3code_home }}/.config/systemd/user/t3code-skills-sync.service"
+t3code_skills_timer_unit: "{{ t3code_home }}/.config/systemd/user/t3code-skills-sync.timer"
+t3code_skills_link_dirs:
+  - "{{ t3code_home }}/.agents/skills"
+  - "{{ t3code_home }}/.claude/skills"
+t3code_skills_sync_interval: 1h
+t3code_skills_sync_on_boot_sec: 10min
+t3code_skills_sync_randomized_delay: 5min
 t3code_packages:
   - git
   - curl

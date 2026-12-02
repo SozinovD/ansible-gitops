@@ -13,6 +13,9 @@
       ansible.builtin.set_fact:
         t3code_runtime_dir: "/run/user/{{ getent_passwd[t3code_user][1] }}"
 
+    - name: Remove t3 code skills sync
+      ansible.builtin.include_tasks: skills-sync-remove.yml
+
     - name: Check for t3 code launcher
       ansible.builtin.stat:
         path: "{{ t3code_bin }}"

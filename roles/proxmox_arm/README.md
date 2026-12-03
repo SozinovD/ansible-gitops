@@ -54,8 +54,14 @@ only when `proxmox_arm_bridge_ports` is set:
 1. installs `ifupdown2`, renders `/etc/network/interfaces` with every port
    as `manual` and `vmbr0` as a static bridge carrying the node IP, and
    validates it with `ifquery -a` before touching anything;
-2. purges `network-manager` (its connection profiles, including Wi-Fi ones,
-   are deleted; `raspi-config` does not depend on it and keeps working);
+2. removes the network manager the image shipped with: purges
+   `network-manager` (Raspberry Pi OS — its connection profiles, including
+   Wi-Fi ones, are deleted; `raspi-config` does not depend on it and keeps
+   working), stops and disables `systemd-networkd` with
+   `systemd-networkd-wait-online` (Armbian — netplan renders networkd
+   configs, so the netplan files stay but have no effect and a netplan
+   Wi-Fi link goes down), then flushes the addresses they left on the
+   bridge ports;
 3. writes `proxmox_arm_dns` to `/etc/resolv.conf` as a plain file (replacing
    a `systemd-resolved` or NetworkManager symlink, nothing else rewrites it
    afterwards);

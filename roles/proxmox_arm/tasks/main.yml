@@ -281,6 +281,23 @@
         purge: true
       register: proxmox_arm_network_manager
 
+    - name: Disable systemd-networkd
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: stopped
+        enabled: false
+      loop:
+        - systemd-networkd
+        - systemd-networkd-wait-online
+      register: proxmox_arm_networkd
+
+    - name: Flush addresses left by the previous network manager
+      ansible.builtin.command:
+        cmd: "ip address flush dev {{ item }}"
+      loop: "{{ proxmox_arm_bridge_ports }}"
+      when: proxmox_arm_network_manager is changed or proxmox_arm_networkd is changed
+      changed_when: true
+
     - name: Check resolv.conf
       ansible.builtin.stat:
         path: "{{ proxmox_arm_resolv_conf }}"
@@ -310,7 +327,7 @@
       ansible.builtin.command:
         cmd: ifreload -a
       changed_when: true
-      when: proxmox_arm_interfaces is changed or proxmox_arm_network_manager is changed
+      when: proxmox_arm_interfaces is changed or proxmox_arm_network_manager is changed or proxmox_arm_networkd is changed
 
     - name: Check bridge address
       ansible.builtin.command:

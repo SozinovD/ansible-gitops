@@ -214,6 +214,14 @@
     - "'chrony' in proxmox_arm_packages"
     - proxmox_arm_timesyncd_unit.stat.exists
 
+- name: Create systemd manager configuration directory
+  ansible.builtin.file:
+    path: "{{ proxmox_arm_watchdog_dropin | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
 - name: Disable the systemd watchdog
   ansible.builtin.copy:
     content: |

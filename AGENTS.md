@@ -104,8 +104,9 @@ Note: with ansible-core ≥ 2.22 use `-i "localhost," -c local`;
 
 - Default branch `main`. Feature branches in English kebab-case, based off a
   fresh `main`. Commit messages: imperative, one line.
-- Never commit or push without explicit user approval; the user merges PRs on
-  GitHub (`gh` CLI is not used). PR link after push:
+- Commits and pushes to feature branches need no approval; ask before
+  creating a PR. Never push to `main` — changes land there through PRs only;
+  the user merges PRs on GitHub (`gh` CLI is not used). PR link after push:
   `https://github.com/SozinovD/ansible-gitops/pull/new/<branch>`.
 - On the T3 Code host, push with the T3 tool `pull_request_create` (it pushes
   the branch and opens a PR; `draft: true` for a test push). The GitHub token

@@ -20,6 +20,13 @@ adapted for single-board computers.
   kernel is never booted. `proxmox-ve` hard-depends on
   `proxmox-default-kernel`, so that kernel is installed to `/boot` as a
   dependency and simply stays unused — do not remove the board kernel.
+  Armbian's `update-initramfs` hook (`/etc/initramfs/post-update.d/99-uboot`)
+  re-points `/boot/uInitrd` at every initramfs it generates, so installing
+  the Proxmox kernel would make its initramfs the boot one and the board
+  would not boot (`Image` = board kernel, `uInitrd` = Proxmox kernel). The
+  role re-points `/boot/uInitrd` at the running board kernel and installs a
+  guard hook (`zz-proxmox-arm-uinitrd`) that keeps it on the kernel
+  `/boot/Image` refers to after any later `update-initramfs` run.
 - Makes the hostname resolve to a non-loopback IP **before** the packages are
   installed (`/etc/hosts` entry `proxmox_arm_node_ip` → FQDN + hostname, the
   `127.0.1.1` entry removed; cloud-init, when present, is told to stop managing
@@ -154,6 +161,7 @@ systemctl --failed
 journalctl -u pveproxy -u pve-cluster -n 20 --no-pager
 ifquery -a
 ip -o -4 addr show dev vmbr0
+readlink -f /boot/uInitrd
 ls -l /dev/kvm
 cat /sys/module/apparmor/parameters/enabled
 ```

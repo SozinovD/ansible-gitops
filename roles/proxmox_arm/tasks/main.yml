@@ -174,6 +174,28 @@
   register: proxmox_arm_install
   notify: Reboot for Proxmox VE
 
+- name: Check for the Armbian uInitrd hook
+  ansible.builtin.stat:
+    path: /etc/initramfs/post-update.d/99-uboot
+  register: proxmox_arm_uinitrd_hook
+
+- name: Keep the boot initramfs on the board kernel
+  ansible.builtin.copy:
+    src: zz-proxmox-arm-uinitrd
+    dest: /etc/initramfs/post-update.d/zz-proxmox-arm-uinitrd
+    owner: root
+    group: root
+    mode: "0755"
+  when: proxmox_arm_uinitrd_hook.stat.exists
+
+- name: Point the boot initramfs at the board kernel
+  ansible.builtin.file:
+    src: "uInitrd-{{ ansible_facts['kernel'] }}"
+    dest: /boot/uInitrd
+    state: link
+    force: true
+  when: proxmox_arm_uinitrd_hook.stat.exists
+
 - name: Check enterprise repositories
   ansible.builtin.stat:
     path: /etc/apt/sources.list.d/{{ item }}.sources

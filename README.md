@@ -178,6 +178,7 @@ assigned to the commit, so artifact and tag always match. Push a manual tag
 | [`wifi_hotspot`](roles/wifi_hotspot/) | sbc-wifi-hotspot in docker |
 | [`wifi_stability`](roles/wifi_stability/) | watchdog + AIC8800 wifi freeze mitigations |
 | [`cron`](roles/cron/) | generic cron jobs, schedule and command from device secrets |
+| [`proxmox_arm`](roles/proxmox_arm/) | Proxmox VE (arm64) on top of Raspberry Pi OS / Armbian Trixie |
 
 Details, variables and dependencies are documented in each role's `README.md`.
 
@@ -206,5 +207,6 @@ roles/radxa_i2c3/               i2c3 overlay for the Zero 3 40-pin header
 roles/wifi_hotspot/             sbc-wifi-hotspot in docker
 roles/wifi_stability/           watchdog + AIC8800 wifi freeze mitigations
 roles/cron/                     generic cron jobs from device secrets
+roles/proxmox_arm/              Proxmox VE (arm64) on top of Raspberry Pi OS / Armbian Trixie
 roles/<other>/                  your device roles (users, packages, services)
 ```

@@ -1,0 +1,14 @@
+auto lo
+iface lo inet loopback
+
+{% for port in proxmox_arm_bridge_ports %}
+iface {{ port }} inet manual
+
+{% endfor %}
+auto {{ proxmox_arm_bridge_name }}
+iface {{ proxmox_arm_bridge_name }} inet static
+        address {{ proxmox_arm_bridge_address }}
+        gateway {{ proxmox_arm_bridge_gateway }}
+        bridge-ports {{ proxmox_arm_bridge_ports | join(' ') }}
+        bridge-stp off
+        bridge-fd 0

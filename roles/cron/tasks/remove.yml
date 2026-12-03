@@ -1,0 +1,5 @@
+---
+- name: Remove cron jobs file
+  ansible.builtin.file:
+    path: "{{ cron_jobs_file }}"
+    state: absent

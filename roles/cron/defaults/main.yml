@@ -1,0 +1,4 @@
+cron_jobs: []
+cron_jobs_user: root
+cron_jobs_file: /etc/cron.d/ansible-gitops
+cron_package: cron

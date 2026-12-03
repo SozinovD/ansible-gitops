@@ -14,6 +14,7 @@ extra_roles:
   # - oauth2_proxy
   # - amnezia_client
   # - docker_arm_rebuild_local
+  # - cron
 
 # common_packages:
 #   - vim

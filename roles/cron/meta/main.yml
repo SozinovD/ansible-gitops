@@ -1,0 +1,14 @@
+galaxy_info:
+  author: SozinovD
+  description: Generic cron jobs on the host, schedule and command from device secrets
+  license: MIT
+  min_ansible_version: "2.14"
+  platforms:
+    - name: Debian
+      versions:
+        - bookworm
+    - name: Ubuntu
+      versions:
+        - noble
+
+dependencies: []

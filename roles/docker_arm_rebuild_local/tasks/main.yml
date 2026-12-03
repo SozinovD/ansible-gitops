@@ -80,6 +80,12 @@
         state: directory
         mode: "0755"
 
+    - name: Create docker arm rebuild local config directory
+      ansible.builtin.file:
+        path: "{{ docker_arm_rebuild_local_config | dirname }}"
+        state: directory
+        mode: "0755"
+
     - name: Deploy image recipes
       ansible.builtin.copy:
         content: "{{ docker_arm_rebuild_local_images | to_nice_json }}\n"

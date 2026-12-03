@@ -14,6 +14,7 @@ extra_roles:
   # - oauth2_proxy
   # - amnezia_client
   # - docker_arm_rebuild_local
+  # - proxmox_arm
 
 # common_packages:
 #   - vim
@@ -79,6 +80,19 @@ extra_roles:
 #   - image: amneziavpn/amneziawg-go
 #     source: https://github.com/amnezia-vpn/amneziawg-go/archive/refs/tags/v{version}.tar.gz
 #     test: awg --version
+
+# proxmox_arm: Proxmox VE (arm64) on Raspberry Pi OS / Armbian Trixie (see
+# roles/proxmox_arm/README.md). The bridge is optional: without it the host
+# network stays untouched and vmbr0 can be created in the web UI. With it,
+# network-manager is purged and the IP moves to vmbr0 during the role run
+# (run via ansible-pull or -c local, not over SSH).
+# proxmox_arm_bridge_ports: [eth0]
+# proxmox_arm_bridge_address: 192.168.1.10/24
+# proxmox_arm_bridge_gateway: 192.168.1.1
+# proxmox_arm_dns:
+#   - 192.168.1.1
+# proxmox_arm_node_ip: 192.168.1.10    # only if the default route is a VPN
+# proxmox_arm_reboot: false            # keep running after the first install
 
 hermes_agent_env:
   HERMES_LOG_LEVEL: info

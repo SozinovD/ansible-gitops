@@ -158,6 +158,7 @@ assigned to the commit, so artifact and tag always match. Push a manual tag
 | [`radxa_i2c3`](roles/radxa_i2c3/) | i2c3 on Zero 3 header pins 3/5 (Armbian overlay) |
 | [`wifi_hotspot`](roles/wifi_hotspot/) | sbc-wifi-hotspot in docker |
 | [`wifi_stability`](roles/wifi_stability/) | watchdog + AIC8800 wifi freeze mitigations |
+| [`proxmox_arm`](roles/proxmox_arm/) | Proxmox VE (arm64) on top of Raspberry Pi OS / Armbian Trixie |
 
 Details, variables and dependencies are documented in each role's `README.md`.
 
@@ -185,5 +186,6 @@ roles/pisugar/                  PiSugar battery hat, low battery shutdown
 roles/radxa_i2c3/               i2c3 overlay for the Zero 3 40-pin header
 roles/wifi_hotspot/             sbc-wifi-hotspot in docker
 roles/wifi_stability/           watchdog + AIC8800 wifi freeze mitigations
+roles/proxmox_arm/              Proxmox VE (arm64) on top of Raspberry Pi OS / Armbian Trixie
 roles/<other>/                  your device roles (users, packages, services)
 ```

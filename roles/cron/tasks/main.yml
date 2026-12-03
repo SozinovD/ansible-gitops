@@ -1,0 +1,31 @@
+---
+- name: Install cron
+  ansible.builtin.package:
+    name: "{{ cron_package }}"
+    state: present
+
+- name: Validate cron jobs
+  ansible.builtin.assert:
+    that:
+      - cron_jobs is sequence
+      - cron_jobs is not string
+      - item.schedule is string
+      - item.schedule is match('^@[A-Za-z]+$') or item.schedule is match('^\S+ \S+ \S+ \S+ \S+$')
+      - item.command is string
+      - item.command is search('\S')
+      - item.user is not defined or (item.user is string and item.user is search('^[a-z_][a-z0-9_-]*$'))
+    quiet: true
+  loop: "{{ cron_jobs }}"
+  loop_control:
+    index_var: cron_jobs_idx
+    label: "job {{ cron_jobs_idx }}"
+  no_log: true
+
+- name: Deploy cron jobs
+  ansible.builtin.template:
+    src: cron_jobs.j2
+    dest: "{{ cron_jobs_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true

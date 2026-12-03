@@ -1,0 +1,5 @@
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+{% for job in cron_jobs -%}
+{{ job.schedule }} {{ job.user | default(cron_jobs_user) }} {{ job.command }}
+{% endfor -%}

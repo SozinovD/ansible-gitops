@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for new upstream releases to rebuild for arm64
+
+[Timer]
+OnCalendar={{ docker_arm_rebuild_local_sync_oncalendar }}
+RandomizedDelaySec={{ docker_arm_rebuild_local_sync_randomized_delay }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

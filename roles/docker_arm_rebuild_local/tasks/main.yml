@@ -1,0 +1,159 @@
+---
+- name: Set up docker arm rebuild local
+  when: ansible_facts['architecture'] in ['aarch64', 'arm64']
+  block:
+    - name: Require image recipes
+      ansible.builtin.assert:
+        that:
+          - docker_arm_rebuild_local_images is sequence
+          - docker_arm_rebuild_local_images is not string
+          - docker_arm_rebuild_local_images | length > 0
+          - docker_arm_rebuild_local_images | reject('mapping') | length == 0
+        quiet: true
+
+    - name: Validate image recipes
+      ansible.builtin.assert:
+        that:
+          - item.image is match('^[a-z0-9._-]+/[a-z0-9._-]+$')
+          - item.source is string
+          - "'{version}' in item.source"
+          - item.context is not defined or item.context is string
+          - item.patch is not defined or (item.patch is sequence and item.patch is not string)
+          - item.test is not defined or item.test is string
+        quiet: true
+      loop: "{{ docker_arm_rebuild_local_images }}"
+      loop_control:
+        label: "{{ item.image }}"
+
+    - name: Require the registry mirror in the Docker daemon configuration
+      ansible.builtin.assert:
+        that:
+          - docker_arm_rebuild_local_mirror_url in (docker_daemon_config['registry-mirrors'] | default([]))
+        msg: >-
+          docker_daemon_config.registry-mirrors must list {{ docker_arm_rebuild_local_mirror_url }},
+          otherwise pulls of the rebuilt images bypass the mirror
+        quiet: true
+
+    - name: Install docker arm rebuild local requirements
+      ansible.builtin.package:
+        name: "{{ docker_arm_rebuild_local_packages }}"
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Create local registry data directory
+      ansible.builtin.file:
+        path: "{{ docker_arm_rebuild_local_registry_data_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Create local registry compose directory
+      ansible.builtin.file:
+        path: "{{ docker_arm_rebuild_local_compose_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Deploy local registry compose file
+      ansible.builtin.template:
+        src: docker-compose.yml.j2
+        dest: "{{ docker_arm_rebuild_local_compose_dir }}/docker-compose.yml"
+        mode: "0644"
+
+    - name: Deploy local registry
+      ansible.builtin.command:
+        cmd: docker compose --project-directory {{ docker_arm_rebuild_local_compose_dir }} up --detach --pull always --remove-orphans
+      register: docker_arm_rebuild_local_up
+      changed_when: (docker_arm_rebuild_local_up.stdout ~ docker_arm_rebuild_local_up.stderr) is search('Created|Recreated|Started')
+
+    - name: Wait for the local registry
+      ansible.builtin.uri:
+        url: "{{ docker_arm_rebuild_local_mirror_url }}/v2/"
+        status_code: 200
+      register: docker_arm_rebuild_local_registry
+      until: docker_arm_rebuild_local_registry.status == 200
+      retries: 10
+      delay: 3
+
+    - name: Create docker arm rebuild local state directory
+      ansible.builtin.file:
+        path: "{{ docker_arm_rebuild_local_state_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Deploy image recipes
+      ansible.builtin.copy:
+        content: "{{ docker_arm_rebuild_local_images | to_nice_json }}\n"
+        dest: "{{ docker_arm_rebuild_local_config }}"
+        owner: root
+        group: root
+        mode: "0644"
+      register: docker_arm_rebuild_local_recipes
+
+    - name: Deploy sync script
+      ansible.builtin.template:
+        src: sync.sh.j2
+        dest: "{{ docker_arm_rebuild_local_script }}"
+        owner: root
+        group: root
+        mode: "0755"
+      register: docker_arm_rebuild_local_script_file
+
+    - name: Deploy sync service
+      ansible.builtin.template:
+        src: sync.service.j2
+        dest: "/etc/systemd/system/{{ docker_arm_rebuild_local_sync_unit }}.service"
+        owner: root
+        group: root
+        mode: "0644"
+      register: docker_arm_rebuild_local_service
+
+    - name: Deploy sync timer
+      ansible.builtin.template:
+        src: sync.timer.j2
+        dest: "/etc/systemd/system/{{ docker_arm_rebuild_local_sync_unit }}.timer"
+        owner: root
+        group: root
+        mode: "0644"
+      register: docker_arm_rebuild_local_timer
+
+    - name: Enable and start sync timer
+      ansible.builtin.systemd_service:
+        name: "{{ docker_arm_rebuild_local_sync_unit }}.timer"
+        enabled: true
+        state: started
+        daemon_reload: true
+
+    - name: Trigger image sync
+      ansible.builtin.command:
+        cmd: systemctl start --no-block {{ docker_arm_rebuild_local_sync_unit }}.service
+      changed_when: true
+      when: >-
+        docker_arm_rebuild_local_recipes is changed
+        or docker_arm_rebuild_local_script_file is changed
+        or docker_arm_rebuild_local_service is changed
+        or docker_arm_rebuild_local_timer is changed
+
+    - name: Wait for the initial image sync
+      ansible.builtin.wait_for:
+        path: "{{ docker_arm_rebuild_local_state_dir }}/{{ item.image }}/version"
+        timeout: "{{ docker_arm_rebuild_local_sync_wait_timeout }}"
+      loop: "{{ docker_arm_rebuild_local_images }}"
+      loop_control:
+        label: "{{ item.image }}"
+      failed_when: false
+      register: docker_arm_rebuild_local_synced
+      when: >-
+        docker_arm_rebuild_local_recipes is changed
+        or docker_arm_rebuild_local_script_file is changed
+        or docker_arm_rebuild_local_service is changed
+        or docker_arm_rebuild_local_timer is changed
+
+    - name: Warn about images not rebuilt yet
+      ansible.builtin.debug:
+        msg: >-
+          {{ item.item.image }} is not in the mirror after {{ docker_arm_rebuild_local_sync_wait_timeout }} s;
+          {{ docker_arm_rebuild_local_sync_unit }}.timer retries, see journalctl -u {{ docker_arm_rebuild_local_sync_unit }}.service
+      loop: "{{ docker_arm_rebuild_local_synced.results | default([]) }}"
+      loop_control:
+        label: "{{ item.item.image }}"
+      when: item.elapsed | default(0) >= docker_arm_rebuild_local_sync_wait_timeout

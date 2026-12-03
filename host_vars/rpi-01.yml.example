@@ -13,6 +13,7 @@ extra_roles:
   # - netbird
   # - oauth2_proxy
   # - amnezia_client
+  # - docker_arm_rebuild_local
 
 # common_packages:
 #   - vim
@@ -67,6 +68,17 @@ extra_roles:
 # t3code_git_user_name: t3code
 # t3code_git_user_email: me@example.com
 # t3code_skills_sync_interval: 30min   # skills repo sync period (url and key path are secrets)
+
+# docker_arm_rebuild_local: local registry mirror with arm64 rebuilds of Docker Hub
+# images published for amd64 only (the docker role owns daemon.json, a change
+# restarts Docker and every container on the host)
+# docker_daemon_config:
+#   registry-mirrors:
+#     - http://127.0.0.1:5000
+# docker_arm_rebuild_local_images:
+#   - image: amneziavpn/amneziawg-go
+#     source: https://github.com/amnezia-vpn/amneziawg-go/archive/refs/tags/v{version}.tar.gz
+#     test: awg --version
 
 hermes_agent_env:
   HERMES_LOG_LEVEL: info

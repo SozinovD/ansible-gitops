@@ -1,0 +1,35 @@
+---
+- name: Stop docker arm rebuild local sync timer
+  ansible.builtin.systemd_service:
+    name: "{{ docker_arm_rebuild_local_sync_unit }}.timer"
+    state: stopped
+    enabled: false
+  failed_when: false
+
+- name: Check local registry compose file
+  ansible.builtin.stat:
+    path: "{{ docker_arm_rebuild_local_compose_dir }}/docker-compose.yml"
+  register: docker_arm_rebuild_local_compose_file
+
+- name: Stop and remove the local registry
+  ansible.builtin.command:
+    cmd: docker compose --project-directory {{ docker_arm_rebuild_local_compose_dir }} down --remove-orphans
+  register: docker_arm_rebuild_local_down
+  changed_when: (docker_arm_rebuild_local_down.stdout ~ docker_arm_rebuild_local_down.stderr) is search('Removed|Stopping|Stopped')
+  when: docker_arm_rebuild_local_compose_file.stat.exists
+
+- name: Remove docker arm rebuild local files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "/etc/systemd/system/{{ docker_arm_rebuild_local_sync_unit }}.timer"
+    - "/etc/systemd/system/{{ docker_arm_rebuild_local_sync_unit }}.service"
+    - "{{ docker_arm_rebuild_local_script }}"
+    - "{{ docker_arm_rebuild_local_config }}"
+    - "{{ docker_arm_rebuild_local_compose_dir }}"
+    - "{{ docker_arm_rebuild_local_state_dir }}"
+
+- name: Reload systemd
+  ansible.builtin.systemd_service:
+    daemon_reload: true

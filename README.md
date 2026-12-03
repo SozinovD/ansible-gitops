@@ -143,7 +143,8 @@ assigned to the commit, so artifact and tag always match. Push a manual tag
 | --- | --- |
 | [`ansible_pull`](roles/ansible_pull/) | ansible + systemd timer for self-updates |
 | [`common`](roles/common/) | base packages, shell aliases, editor, fail2ban |
-| [`docker`](roles/docker/) | Docker Engine + compose plugin |
+| [`docker`](roles/docker/) | Docker Engine + compose plugin, `daemon.json` |
+| [`docker_arm_rebuild_local`](roles/docker_arm_rebuild_local/) | local Docker Hub mirror with arm64 rebuilds of amd64-only images |
 | [`amnezia_client`](roles/amnezia_client/) | AmneziaWG (Amnezia VPN) client in docker |
 | [`authelia`](roles/authelia/) | Authelia SSO portal and forward-auth in docker |
 | [`caddy`](roles/caddy/) | Caddy reverse proxy in docker |
@@ -170,6 +171,7 @@ host_vars/<hostname>.yml        per-device variables and list of roles
 roles/ansible_pull/             installs ansible, service, and the update timer
 roles/common/                   base packages, shell aliases, editor, fail2ban
 roles/docker/                   Docker Engine + compose plugin
+roles/docker_arm_rebuild_local/ local registry mirror with arm64 rebuilds of amd64-only images
 roles/amnezia_client/           AmneziaWG (Amnezia VPN) client in docker
 roles/authelia/                 Authelia SSO portal in docker
 roles/caddy/                    Caddy reverse proxy in docker

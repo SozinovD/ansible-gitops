@@ -1,0 +1,9 @@
+services:
+  registry:
+    image: {{ docker_arm_rebuild_local_registry_image }}
+    container_name: {{ docker_arm_rebuild_local_registry_name }}
+    restart: {{ docker_arm_rebuild_local_restart_policy }}
+    ports:
+      - {{ docker_arm_rebuild_local_registry_host }}:{{ docker_arm_rebuild_local_registry_port }}:5000
+    volumes:
+      - {{ docker_arm_rebuild_local_registry_data_dir }}:/var/lib/registry

@@ -26,7 +26,7 @@
     - "/etc/systemd/system/{{ docker_arm_rebuild_local_sync_unit }}.timer"
     - "/etc/systemd/system/{{ docker_arm_rebuild_local_sync_unit }}.service"
     - "{{ docker_arm_rebuild_local_script }}"
-    - "{{ docker_arm_rebuild_local_config }}"
+    - "{{ docker_arm_rebuild_local_config | dirname }}"
     - "{{ docker_arm_rebuild_local_compose_dir }}"
     - "{{ docker_arm_rebuild_local_state_dir }}"
 

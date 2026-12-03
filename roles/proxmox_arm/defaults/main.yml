@@ -16,7 +16,7 @@ proxmox_arm_remove_packages:
   - os-prober
 proxmox_arm_postfix_mailer_type: Local only
 proxmox_arm_postfix_relayhost: ""
-proxmox_arm_node_ip: "{{ (proxmox_arm_bridge_address | default(ansible_facts['default_ipv4']['address'])) | split('/') | first }}"
+proxmox_arm_node_ip: "{{ (proxmox_arm_bridge_address if proxmox_arm_bridge_address else ansible_facts['default_ipv4']['address']) | split('/') | first }}"
 proxmox_arm_bridge_name: vmbr0
 proxmox_arm_bridge_ports: []
 proxmox_arm_bridge_address: ""

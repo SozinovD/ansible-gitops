@@ -35,12 +35,13 @@
 
     - name: Require existing bridge ports
       ansible.builtin.assert:
-        that: item.stat.exists
-        msg: "Bridge port {{ item.item }} does not exist on this host"
+        that: port_check.stat.exists
+        msg: "Bridge port {{ port_check.item }} does not exist on this host"
         quiet: true
       loop: "{{ proxmox_arm_bridge_port_check.results }}"
       loop_control:
-        label: "{{ item.item }}"
+        label: "{{ port_check.item }}"
+        loop_var: port_check
 
     - name: Check bridge ports for wireless interfaces
       ansible.builtin.stat:
@@ -50,15 +51,16 @@
 
     - name: Refuse wireless bridge ports
       ansible.builtin.assert:
-        that: not item.stat.exists
+        that: not port_check.stat.exists
         msg: >-
-          {{ item.item }} is a wireless interface: a client-mode Wi-Fi link
+          {{ port_check.item }} is a wireless interface: a client-mode Wi-Fi link
           cannot pass bridged frames, use Ethernet or leave
           proxmox_arm_bridge_ports empty
         quiet: true
       loop: "{{ proxmox_arm_bridge_port_wireless.results }}"
       loop_control:
-        label: "{{ item.item }}"
+        label: "{{ port_check.item }}"
+        loop_var: port_check
 
 - name: Install prerequisites
   ansible.builtin.package:
@@ -320,10 +322,19 @@
         group: root
         mode: "0644"
 
+    - name: Wait for bridge ports at boot
+      ansible.builtin.copy:
+        src: networking-wait-ports.conf.j2
+        dest: /etc/systemd/system/networking.service.d/10-wait-bridge-ports.conf
+        owner: root
+        group: root
+        mode: "0644"
+
     - name: Enable networking service
       ansible.builtin.systemd_service:
         name: networking
         enabled: true
+        daemon_reload: true
 
     - name: Apply network interfaces
       ansible.builtin.command:

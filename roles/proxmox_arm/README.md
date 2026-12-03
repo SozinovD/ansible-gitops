@@ -67,6 +67,11 @@ only when `proxmox_arm_bridge_ports` is set:
    afterwards);
 4. enables `networking.service` and applies the configuration with
    `ifreload -a`, then checks that `vmbr0` carries `proxmox_arm_bridge_address`.
+   A drop-in makes `networking.service` wait at boot until every bridge port
+   shows up in `/sys/class/net` (up to `proxmox_arm_bridge_port_wait`
+   seconds): on Armbian udev renames the Ethernet port to its final name
+   (`eth0` → `end0`) late, while ifupdown2 has no hotplug and a missing port
+   would leave the bridge unconfigured.
 
 The IP moves from the port to the bridge during the run, so the host is
 briefly unreachable over the network while the role executes. ansible-pull
@@ -118,6 +123,7 @@ explicitly if the default route goes through a VPN.
 | `proxmox_arm_node_ip` | bridge address or default-route address | IP the hostname must resolve to |
 | `proxmox_arm_bridge_name` | `vmbr0` | bridge name |
 | `proxmox_arm_bridge_ports` | `[]` | bridge ports (e.g. `[eth0]`); empty = leave host networking untouched |
+| `proxmox_arm_bridge_port_wait` | `30` | seconds `networking.service` waits at boot for each bridge port to appear |
 | `proxmox_arm_bridge_address` | empty | bridge address in CIDR notation, required with ports |
 | `proxmox_arm_bridge_gateway` | empty | default gateway, required with ports |
 | `proxmox_arm_dns` | `[]` | nameservers for `/etc/resolv.conf`, required with ports |

@@ -17,3 +17,7 @@ extra_roles:
 # Variables for locally added roles can live here or in secrets.yml:
 # wifi_hotspot_interface: mlan0
 # wifi_hotspot_ap_ssid: SBC-Hotspot
+
+# Branch of this repo that ansible-pull tracks (overrides host_vars and the
+# role default, main). Remove the line to return to main.
+# ansible_pull_checkout: my-feature-branch

@@ -63,9 +63,20 @@
     enabled: true
     state: started
 
+- name: Deploy Docker daemon configuration
+  ansible.builtin.copy:
+    content: "{{ docker_daemon_config | to_nice_json }}\n"
+    dest: /etc/docker/daemon.json
+    mode: "0644"
+  notify: Restart docker
+  when: docker_daemon_config | length > 0
+
 - name: Add users to docker group
   ansible.builtin.user:
     name: "{{ item }}"
     groups: docker
     append: true
   loop: "{{ docker_users }}"
+
+- name: Apply pending Docker restarts before dependent roles
+  ansible.builtin.meta: flush_handlers

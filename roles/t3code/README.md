@@ -16,6 +16,13 @@ the device and are driven from the desktop, web or mobile app.
 - Enables lingering for the user so its systemd user manager starts at boot,
   then runs `t3 service install` (`~/.config/systemd/user/t3code.service`,
   `Restart=always`).
+- Deploys a drop-in for that unit (`t3code.service.d/restart.conf`) that
+  writes t3's restart marker before systemd stops the service, so the server
+  keeps its T3 Connect tunnel on any restart. `t3 service restart` and
+  `t3 update` write the marker themselves; a plain `systemctl --user restart
+  t3code.service` does not, the server releases the tunnel on shutdown and
+  re-creates it on start (about 30 s offline, clients show an expired
+  session and have to reconnect).
 - Renders `~/.t3/service.env` (read at service start): `T3CODE_PORT`,
   `T3CODE_HOST` or `T3CODE_LAN` and `t3code_env`. A change restarts the
   service.
@@ -56,7 +63,9 @@ For T3 Connect (relay, no VPN needed) sign in once as the user:
 t3 up --connect --headless
 ```
 
-Check the setup with `t3 status`.
+Check the setup with `t3 status`. Restart the server with
+`t3 service restart` (or the role's handler, which runs the same) — it keeps
+the T3 Connect tunnel, so clients reconnect without signing in again.
 
 ## Providers
 
@@ -140,6 +149,8 @@ t3code_git_user_email: me@example.com
 | `t3code_cli_wrapper_path` | `/usr/local/bin/t3` | path of that wrapper |
 | `t3code_service_env` | `<t3code_base_dir>/service.env` | rendered service environment file |
 | `t3code_service_unit` | `<t3code_home>/.config/systemd/user/t3code.service` | systemd user unit path |
+| `t3code_service_dropin_dir` | `<t3code_home>/.config/systemd/user/t3code.service.d` | drop-in directory of that unit |
+| `t3code_service_dropin` | `<t3code_service_dropin_dir>/restart.conf` | drop-in that writes t3's restart marker before systemd stops the service (keeps the T3 Connect tunnel) |
 | `t3code_version` | `latest` | `latest` (track the channel) or an exact `X.Y.Z` |
 | `t3code_channel` | `stable` | release channel for `latest`: `stable` or `nightly` |
 | `t3code_install_url` | `https://t3.codes/install.sh` | installer script |
@@ -169,8 +180,9 @@ t3code_git_user_email: me@example.com
 
 List the role in `remove_roles` in `/etc/ansible-gitops/roles.yml` (see root
 README "Local roles"). `t3 uninstall --yes` removes the service, the launcher
-and the downloaded runtimes; the skills sync timer, checkout and symlinks and
-the `/usr/local/bin/t3` wrapper are removed too. Linger is disabled again. The
+and the downloaded runtimes; the service drop-in, the skills sync timer,
+checkout and symlinks and the `/usr/local/bin/t3` wrapper are removed too.
+Linger is disabled again. The
 user, its home with the projects and `~/.t3/userdata` (threads, settings) are
 kept and can be deleted manually.
 

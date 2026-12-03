@@ -9,6 +9,8 @@ t3code_cli_wrapper: true
 t3code_cli_wrapper_path: /usr/local/bin/t3
 t3code_service_env: "{{ t3code_base_dir }}/service.env"
 t3code_service_unit: "{{ t3code_home }}/.config/systemd/user/t3code.service"
+t3code_service_dropin_dir: "{{ t3code_home }}/.config/systemd/user/t3code.service.d"
+t3code_service_dropin: "{{ t3code_service_dropin_dir }}/restart.conf"
 t3code_version: latest
 t3code_channel: stable
 t3code_install_url: https://t3.codes/install.sh

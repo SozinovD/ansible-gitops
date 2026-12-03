@@ -1,0 +1,20 @@
+---
+docker_arm_rebuild_local_images: []
+docker_arm_rebuild_local_registry_image: registry:3
+docker_arm_rebuild_local_registry_name: local-registry
+docker_arm_rebuild_local_registry_host: 127.0.0.1
+docker_arm_rebuild_local_registry_port: 5000
+docker_arm_rebuild_local_registry_data_dir: /var/lib/local-registry
+docker_arm_rebuild_local_restart_policy: unless-stopped
+docker_arm_rebuild_local_compose_dir: /opt/{{ docker_arm_rebuild_local_registry_name }}
+docker_arm_rebuild_local_mirror_url: http://{{ docker_arm_rebuild_local_registry_host }}:{{ docker_arm_rebuild_local_registry_port }}
+docker_arm_rebuild_local_state_dir: /var/lib/docker-arm-rebuild-local
+docker_arm_rebuild_local_config: /etc/docker-arm-rebuild-local/images.json
+docker_arm_rebuild_local_script: /usr/local/bin/docker-arm-rebuild-local-sync.sh
+docker_arm_rebuild_local_sync_unit: docker-arm-rebuild-local-sync
+docker_arm_rebuild_local_sync_oncalendar: daily
+docker_arm_rebuild_local_sync_randomized_delay: 1h
+docker_arm_rebuild_local_sync_wait_timeout: 1800
+docker_arm_rebuild_local_packages:
+  - curl
+  - jq

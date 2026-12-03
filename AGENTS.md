@@ -104,6 +104,11 @@ Note: with ansible-core ≥ 2.22 use `-i "localhost," -c local`;
 - Never commit or push without explicit user approval; the user merges PRs on
   GitHub (`gh` CLI is not used). PR link after push:
   `https://github.com/SozinovD/ansible-gitops/pull/new/<branch>`.
+- On the T3 Code host, push with the T3 tool `pull_request_create` (it pushes
+  the branch and opens a PR; `draft: true` for a test push). The GitHub token
+  stored in T3 covers only the GitHub API; git transport goes over SSH with a
+  repo-scoped deploy key (`origin` is `git@github.com:SozinovD/ansible-gitops.git`),
+  the token itself never goes to the host.
 - After a merge: `git switch main && git pull`, then verify the new tag.
 - Versioning is tag-driven, no manual bumps: every PR merged to `main` and
   every direct push to `main` is auto-tagged `vX.Y.Z` by

@@ -1,0 +1,10 @@
+[Unit]
+Description=Rebuild amd64-only Docker Hub images for arm64 into the local registry mirror
+Documentation=file:{{ docker_arm_rebuild_local_script }}
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart={{ docker_arm_rebuild_local_script }}

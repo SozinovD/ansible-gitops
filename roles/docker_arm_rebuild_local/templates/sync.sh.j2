@@ -1,0 +1,101 @@
+#!/bin/bash
+# Rebuilds amd64-only Docker Hub images natively for this arm64 host and pushes
+# them into the local registry mirror (docker daemon.json "registry-mirrors"),
+# so a pull of the upstream name is satisfied transparently.
+#
+# Per image: find the version tag that shares the digest of :latest on Docker
+# Hub, build that tag's source for linux/arm64, smoke-test it, push <version>
+# and latest. A failed build never replaces what the mirror already serves.
+# Recipes are read from {{ docker_arm_rebuild_local_config }}.
+set -euo pipefail
+
+CONFIG="{{ docker_arm_rebuild_local_config }}"
+REGISTRY="{{ docker_arm_rebuild_local_registry_host }}:{{ docker_arm_rebuild_local_registry_port }}"
+STATE_DIR="{{ docker_arm_rebuild_local_state_dir }}"
+WORK_ROOT="$(mktemp -d /tmp/docker-arm-rebuild-local.XXXXXX)"
+trap 'rm -rf "$WORK_ROOT"' EXIT
+
+log() { echo "[$(date -u +%FT%TZ)] $*"; }
+die() { log "ERROR: $*"; exit 1; }
+
+exec 9>/run/lock/docker-arm-rebuild-local.lock
+flock -n 9 || { log "another sync is already running"; exit 0; }
+
+[ -s "$CONFIG" ] || { log "no images configured in $CONFIG"; exit 0; }
+count="$(jq 'length' "$CONFIG")" || die "cannot read $CONFIG"
+[ "$count" -gt 0 ] || { log "no images configured in $CONFIG"; exit 0; }
+
+# Version tag that shares the digest of :latest.
+upstream_version() {
+    curl -fsS -m 60 "https://hub.docker.com/v2/repositories/$1/tags?page_size=100" | jq -r '
+        (.results | map(select(.name == "latest")) | first | .digest) as $d
+        | .results | map(select(.digest == $d and .name != "latest")) | first | .name // empty'
+}
+
+# The mirror must actually serve an arm64 image; an empty or broken mirror
+# must not look up to date.
+mirror_ok() {
+    local ref="${REGISTRY}/$1:latest" arch
+    docker pull -q "$ref" >/dev/null 2>&1 || return 1
+    arch=$(docker image inspect --format '{% raw %}{{.Architecture}}{% endraw %}' "$ref" 2>/dev/null) || return 1
+    docker rmi "$ref" >/dev/null 2>&1 || true
+    [ "$arch" = "arm64" ]
+}
+
+sync_image() {
+    local i="$1" image source context test url desired current work src ref
+    local patches=() sed_args=()
+    image="$(jq -r ".[$i].image" "$CONFIG")"
+    source="$(jq -r ".[$i].source" "$CONFIG")"
+    context="$(jq -r ".[$i].context // empty" "$CONFIG")"
+    test="$(jq -r ".[$i].test // empty" "$CONFIG")"
+    mapfile -t patches < <(jq -r ".[$i].patch[]? // empty" "$CONFIG")
+
+    desired="$(upstream_version "$image")" || die "$image: cannot query Docker Hub tags"
+    [ -n "$desired" ] || die "$image: no version tag shares the digest of latest"
+    current="$(cat "$STATE_DIR/$image/version" 2>/dev/null || true)"
+    if [ "$desired" = "$current" ] && mirror_ok "$image"; then
+        log "$image: mirror is up to date ($desired)"
+        return 0
+    fi
+
+    url="${source//\{version\}/$desired}"
+    log "$image: upstream=$desired mirror=${current:-none}, building $url"
+    work="$WORK_ROOT/$i"
+    mkdir -p "$work"
+    curl -fsSL -m 300 "$url" | tar -xz -C "$work" || die "$image: cannot download $url"
+    if [ -n "$context" ]; then
+        src="$work/$context"
+    else
+        src="$(find "$work" -mindepth 1 -maxdepth 1 -type d | head -1)"
+    fi
+    [ -f "$src/Dockerfile" ] || die "$image: Dockerfile missing in $url"
+
+    if [ -n "${patches[*]}" ]; then
+        for p in "${patches[@]}"; do sed_args+=(-e "$p"); done
+        sed -i -E "${sed_args[@]}" "$src/Dockerfile" || die "$image: patching Dockerfile failed"
+    fi
+
+    ref="${REGISTRY}/${image}:${desired}"
+    docker build --platform linux/arm64 --pull -t "$ref" -t "${REGISTRY}/${image}:latest" "$src" \
+        || die "$image: build failed"
+    if [ -n "$test" ]; then
+        docker run --rm --platform linux/arm64 "$ref" sh -c "$test" || die "$image: smoke test failed: $test"
+    fi
+    docker push -q "$ref" >/dev/null || die "$image: cannot push $ref"
+    docker push -q "${REGISTRY}/${image}:latest" >/dev/null || die "$image: cannot push latest"
+
+    mkdir -p "$STATE_DIR/$image"
+    echo "$desired" > "$STATE_DIR/$image/version"
+
+    # Keep the host image store free of image-named leftovers.
+    docker rmi "$ref" "${REGISTRY}/${image}:latest" >/dev/null 2>&1 || true
+    docker image prune -f >/dev/null || true
+    log "$image: published $ref"
+}
+
+failed=0
+for i in $(seq 0 $((count - 1))); do
+    ( sync_image "$i" ) || failed=1
+done
+[ "$failed" -eq 0 ] || exit 1

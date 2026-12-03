@@ -2,6 +2,7 @@
 proxmox_arm_repo_url: https://download.proxmox.com/debian/pve
 proxmox_arm_repo_suite: trixie
 proxmox_arm_repo_components: pve-no-subscription
+proxmox_arm_enterprise_repo: false
 proxmox_arm_repo_file: /etc/apt/sources.list.d/pve-install-repo.sources
 proxmox_arm_keyring_url: https://enterprise.proxmox.com/debian/proxmox-archive-keyring-trixie.gpg
 proxmox_arm_keyring_file: /usr/share/keyrings/proxmox-archive-keyring-trixie.gpg

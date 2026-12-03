@@ -13,17 +13,24 @@ adapted for single-board computers.
   `trixie` only.
 - Installs the Proxmox signing key (sha256-checked) and the deb822 apt
   repository `pve-no-subscription`, then `proxmox-ve`, `postfix` (preseeded
-  as *Local only* or a relay host), `open-iscsi` and `chrony`;
-  `systemd-timesyncd` is stopped, `os-prober` removed.
+  as *Local only* or a relay host), `open-iscsi` and `chrony`; `os-prober`
+  is removed.
 - Keeps the board kernel: SBCs boot through the device tree and vendor
   firmware (U-Boot, Raspberry Pi firmware), not UEFI/ACPI, so the Proxmox
   kernel is never booted. `proxmox-ve` hard-depends on
   `proxmox-default-kernel`, so that kernel is installed to `/boot` as a
   dependency and simply stays unused — do not remove the board kernel.
-- Makes the hostname resolve to a non-loopback IP (`/etc/hosts` entry
-  `proxmox_arm_node_ip` → FQDN + hostname, the `127.0.1.1` entry removed;
-  cloud-init, when present, is told to stop managing the file) — without it
-  `pve-cluster` and the web UI do not work.
+- Makes the hostname resolve to a non-loopback IP **before** the packages are
+  installed (`/etc/hosts` entry `proxmox_arm_node_ip` → FQDN + hostname, the
+  `127.0.1.1` entry removed; cloud-init, when present, is told to stop managing
+  the file) — `pve-cluster` (`pmxcfs`) starts from the package postinst and
+  refuses to start without it. Afterwards `pve-cluster` and `pvestatd` are
+  started.
+- Disables the `pve-enterprise` (and `ceph`) repositories that `pve-manager`
+  adds unless `proxmox_arm_enterprise_repo: true`: without a subscription
+  they only produce 401 errors on `apt update`.
+- Stops `systemd-timesyncd` when `chrony` is in the package list and the unit
+  exists (Armbian ships chrony without it).
 - Disables the systemd watchdog (`RuntimeWatchdogSec=0`), Proxmox runs its
   own (`watchdog-mux`).
 - Optionally converts networking to `ifupdown2` with a `vmbr0` bridge — see
@@ -60,8 +67,11 @@ runs the playbook with `-c local`, so scheduled runs are not affected; a
 manual `ansible-playbook` over SSH stops with "unreachable" in the middle
 of step 4 — use `-c local` on the device (or the console) for the first run.
 A wrong port name is refused before any change (ports are checked against
-`/sys/class/net`). Leave `proxmox_arm_bridge_ports` empty to keep host
-networking as is and create the bridge later in the web UI.
+`/sys/class/net`), and so is a wireless port: a client-mode Wi-Fi link cannot
+pass bridged frames, so a Wi-Fi-only node keeps its host networking and gets
+no bridge (give VMs network through a routed/NAT setup instead). Leave
+`proxmox_arm_bridge_ports` empty to keep host networking as is and create
+the bridge later in the web UI.
 
 ## Configuration
 
@@ -88,7 +98,8 @@ explicitly if the default route goes through a VPN.
 | --- | --- | --- |
 | `proxmox_arm_repo_url` | `https://download.proxmox.com/debian/pve` | Proxmox VE apt repository |
 | `proxmox_arm_repo_suite` | `trixie` | repository suite |
-| `proxmox_arm_repo_components` | `pve-no-subscription` | repository component (with a subscription switch to `pve-enterprise`) |
+| `proxmox_arm_repo_components` | `pve-no-subscription` | repository component |
+| `proxmox_arm_enterprise_repo` | `false` | keep the `pve-enterprise`/`ceph` repositories `pve-manager` adds enabled (needs a subscription) |
 | `proxmox_arm_repo_file` | `/etc/apt/sources.list.d/pve-install-repo.sources` | deb822 repository file |
 | `proxmox_arm_keyring_url` | `https://enterprise.proxmox.com/debian/proxmox-archive-keyring-trixie.gpg` | signing key download |
 | `proxmox_arm_keyring_file` | `/usr/share/keyrings/proxmox-archive-keyring-trixie.gpg` | signing key path used by `Signed-By` (kept separate from the file owned by the `proxmox-archive-keyring` package) |
@@ -139,7 +150,8 @@ user added with `pveum user add <user>@pam && pveum acl modify / --users
 <user>@pam --roles Administrator`).
 
 Without a subscription `apt update` prints the `pve-apt-hook` notice about
-the enterprise repository; it is informational.
+the enterprise repository; it is informational — the repository itself is
+disabled by the role.
 
 ## Removal
 

@@ -286,10 +286,11 @@
         name: "{{ item }}"
         state: stopped
         enabled: false
+        masked: true
       loop:
-        - systemd-networkd-wait-online
-        - systemd-networkd
         - systemd-networkd.socket
+        - systemd-networkd
+        - systemd-networkd-wait-online
       register: proxmox_arm_networkd
 
     - name: Flush addresses left by the previous network manager

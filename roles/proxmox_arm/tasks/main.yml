@@ -112,11 +112,15 @@
     regexp: "^127\\.0\\.1\\.1\\s"
     state: absent
 
+- name: Compute node names
+  ansible.builtin.set_fact:
+    proxmox_arm_node_names: "{{ [ansible_facts['hostname']] + ([ansible_facts['hostname'] ~ '.' ~ ansible_facts['domain']] if ansible_facts['domain'] else []) }}"
+
 - name: Resolve the hostname to the node IP address
   ansible.builtin.lineinfile:
     path: /etc/hosts
     regexp: "^{{ proxmox_arm_node_ip | regex_escape }}\\s"
-    line: "{{ proxmox_arm_node_ip }} {{ ([ansible_facts['fqdn'], ansible_facts['hostname']] | unique) | join(' ') }}"
+    line: "{{ proxmox_arm_node_ip }} {{ proxmox_arm_node_names | unique | join(' ') }}"
     owner: root
     group: root
     mode: "0644"
@@ -129,7 +133,7 @@
 
 - name: Require a non-loopback address for the hostname
   ansible.builtin.assert:
-    that: proxmox_arm_hostname_ips.stdout_lines | reject('search', '^(127\\.|::1)') | list | length > 0
+    that: 'proxmox_arm_hostname_ips.stdout | split | reject("search", "^(127\.|::1)") | list | length > 0'
     msg: "{{ ansible_facts['hostname'] }} resolves to loopback only, check /etc/hosts and proxmox_arm_node_ip"
     quiet: true
 
@@ -149,7 +153,7 @@
   ansible.builtin.debconf:
     name: postfix
     question: postfix/mailname
-    value: "{{ ansible_facts['fqdn'] }}"
+    value: "{{ proxmox_arm_node_names | last }}"
     vtype: string
 
 - name: Preseed postfix relay host

@@ -57,8 +57,8 @@ only when `proxmox_arm_bridge_ports` is set:
 2. removes the network manager the image shipped with: purges
    `network-manager` (Raspberry Pi OS — its connection profiles, including
    Wi-Fi ones, are deleted; `raspi-config` does not depend on it and keeps
-   working), stops and disables `systemd-networkd` with
-   `systemd-networkd-wait-online` (Armbian — netplan renders networkd
+   working), stops, disables and masks `systemd-networkd` with its socket
+   and `systemd-networkd-wait-online` (Armbian — netplan renders networkd
    configs, so the netplan files stay but have no effect and a netplan
    Wi-Fi link goes down), then flushes the addresses they left on the
    bridge ports;

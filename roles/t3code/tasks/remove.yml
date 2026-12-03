@@ -37,6 +37,21 @@
         path: "{{ t3code_service_unit }}"
         state: absent
 
+    - name: Remove t3 code service drop-in
+      ansible.builtin.file:
+        path: "{{ t3code_service_dropin_dir }}"
+        state: absent
+
+    - name: Reload t3 code user manager
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+        scope: user
+      become: true
+      become_user: "{{ t3code_user }}"
+      environment:
+        XDG_RUNTIME_DIR: "{{ t3code_runtime_dir }}"
+      failed_when: false
+
     - name: Remove t3 code launcher
       ansible.builtin.file:
         path: "{{ t3code_bin }}"

@@ -45,7 +45,8 @@ the systemd timer.
   `extra_roles`. A device can also add roles locally without touching the
   repo — see [Local roles](#local-roles).
 - Role defaults (repo, branch, interval): `roles/ansible_pull/defaults/main.yml`,
-  can be overridden in `host_vars/<hostname>.yml`.
+  can be overridden in `host_vars/<hostname>.yml`; the branch can also be set
+  per device without a commit — see [Pull branch](#pull-branch).
 
 ## Secrets
 
@@ -106,6 +107,24 @@ Variables for locally added roles can live in the same file or in
 `/etc/ansible-gitops/secrets.yml`. Both files are outside the repo and survive
 ansible-pull runs untouched. A sample:
 [`examples/roles.yml.example`](examples/roles.yml.example).
+
+## Pull branch
+
+The branch `ansible-pull` tracks is `ansible_pull_checkout` (`main` by
+default, see `roles/ansible_pull/defaults/main.yml`). A device can pin it
+locally, e.g. to test a feature branch before merging, with the same
+`/etc/ansible-gitops/roles.yml`:
+
+```yaml
+# /etc/ansible-gitops/roles.yml
+ansible_pull_checkout: my-feature-branch
+```
+
+The value overrides `host_vars` and the role default and takes effect on the
+next `ansible-pull` run (the service unit is re-rendered). Remove the line to
+return to `main`. Note that the branch must contain `local.yml` and the roles
+it applies — switching to a branch that lacks a role listed in `extra_roles`
+fails the run until the branch is switched back.
 
 ## Diagnostics
 

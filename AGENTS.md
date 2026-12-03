@@ -51,7 +51,10 @@ Communication with the user: concise, in Russian.
   `include_role` (roles without that file are skipped with a warning) and
   excludes them from the apply loop — removal wins when a role is in both
   lists. New roles should ship `tasks/remove.yml` when they create
-  host-side artifacts; see the compose-deploy pattern above.
+  host-side artifacts; see the compose-deploy pattern above. An
+  `ansible_pull_checkout` key in that file overrides the branch the device
+  pulls (set_fact in the same pre_tasks, wins over `host_vars` and role
+  defaults).
 
 ## Adding a role: checklist
 

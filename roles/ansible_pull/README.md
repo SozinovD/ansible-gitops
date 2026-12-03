@@ -32,6 +32,9 @@ Defaults in [defaults/main.yml](defaults/main.yml):
 | `ansible_pull_deploy_key` | `""` | private deploy key content; empty = skip |
 | `ansible_pull_key_path` | `/etc/ansible-pull/id_ed25519` | where to store it |
 
+`ansible_pull_checkout` can also be pinned per device without a commit, in
+`/etc/ansible-gitops/roles.yml` — see root README "Pull branch".
+
 ## Dependencies
 
 None.

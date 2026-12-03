@@ -28,6 +28,13 @@
       ansible.builtin.set_fact:
         remove_roles: "{{ (remove_roles | default([])) + (sbc_local_roles.remove_roles | default([]) | difference(remove_roles | default([]))) }}"
       when: sbc_local_roles_file.stat.exists
+    - name: Override ansible-pull branch from local roles file
+      ansible.builtin.set_fact:
+        ansible_pull_checkout: "{{ sbc_local_roles.ansible_pull_checkout }}"
+      when:
+        - sbc_local_roles_file.stat.exists
+        - sbc_local_roles.ansible_pull_checkout is defined
+        - sbc_local_roles.ansible_pull_checkout | length > 0
   roles:
     - role: ansible_pull
   tasks:

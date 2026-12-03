@@ -287,8 +287,9 @@
         state: stopped
         enabled: false
       loop:
-        - systemd-networkd
         - systemd-networkd-wait-online
+        - systemd-networkd
+        - systemd-networkd.socket
       register: proxmox_arm_networkd
 
     - name: Flush addresses left by the previous network manager

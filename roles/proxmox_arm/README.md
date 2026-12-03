@@ -24,8 +24,9 @@ adapted for single-board computers.
   installed (`/etc/hosts` entry `proxmox_arm_node_ip` → FQDN + hostname, the
   `127.0.1.1` entry removed; cloud-init, when present, is told to stop managing
   the file) — `pve-cluster` (`pmxcfs`) starts from the package postinst and
-  refuses to start without it. Afterwards `pve-cluster` and `pvestatd` are
-  started.
+  refuses to start without it. Afterwards `pve-cluster` is started and the
+  PVE services that failed without it are restarted; a later change of the
+  node IP restarts `pveproxy`/`pvedaemon`.
 - Disables the `pve-enterprise` (and `ceph`) repositories that `pve-manager`
   adds unless `proxmox_arm_enterprise_repo: true`: without a subscription
   they only produce 401 errors on `apt update`.

@@ -124,6 +124,7 @@
     owner: root
     group: root
     mode: "0644"
+  notify: Restart Proxmox VE web services
 
 - name: Check hostname resolution
   ansible.builtin.command:
@@ -239,10 +240,17 @@
     state: started
     enabled: true
 
-- name: Start Proxmox VE status daemon
+- name: Find Proxmox VE services that failed without the cluster
+  ansible.builtin.command:
+    cmd: systemctl list-units --state=failed --plain --no-legend "pve*"
+  register: proxmox_arm_failed_units
+  changed_when: false
+
+- name: Restart failed Proxmox VE services
   ansible.builtin.systemd_service:
-    name: pvestatd
-    state: started
+    name: "{{ item }}"
+    state: restarted
+  loop: "{{ proxmox_arm_failed_units.stdout_lines | map('split') | map('first') | list }}"
 
 - name: Convert networking to ifupdown2
   when: proxmox_arm_bridge_ports | length > 0

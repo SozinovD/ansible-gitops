@@ -3,6 +3,15 @@
   ansible.builtin.systemd_service:
     daemon_reexec: true
 
+- name: Restart Proxmox VE web services
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: restarted
+  loop:
+    - pveproxy
+    - pvedaemon
+  when: proxmox_arm_installed.stat.exists
+
 - name: Reboot for Proxmox VE
   ansible.builtin.command:
     cmd: shutdown -r +1 Proxmox VE installed, rebooting

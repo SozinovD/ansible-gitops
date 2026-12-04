@@ -14,7 +14,7 @@ device secrets, so the role itself carries no job definitions.
 - Jobs removed from `cron_jobs` disappear from the file; an empty list
   leaves only the header.
 
-Jobs live in `/etc/ansible-gitops/secrets.yml` (see root README "Secrets"):
+Jobs live in `/etc/ansible-gitops/vars.yml` (see root README "Variables and secrets"):
 
 ```yaml
 cron_jobs:

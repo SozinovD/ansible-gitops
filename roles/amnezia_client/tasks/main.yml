@@ -1,7 +1,7 @@
 ---
 - name: Check that a client config is provided
   ansible.builtin.fail:
-    msg: amnezia_client_config is not defined; put the peer config in /etc/ansible-gitops/secrets.yml
+    msg: amnezia_client_config is not defined; put the peer config in /etc/ansible-gitops/vars.yml
   when: not amnezia_client_config
 
 - name: Detect the operating system family

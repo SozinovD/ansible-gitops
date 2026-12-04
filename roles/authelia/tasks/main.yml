@@ -6,7 +6,7 @@
 
 - name: Check that required secrets are set
   ansible.builtin.fail:
-    msg: authelia_jwt_secret, authelia_session_secret and authelia_storage_encryption_key must be set in /etc/ansible-gitops/secrets.yml
+    msg: authelia_jwt_secret, authelia_session_secret and authelia_storage_encryption_key must be set in /etc/ansible-gitops/vars.yml
   when: authelia_jwt_secret is not defined or authelia_session_secret is not defined or authelia_storage_encryption_key is not defined
 
 - name: Create config directory

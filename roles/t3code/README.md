@@ -80,7 +80,7 @@ claude auth login
 ```
 
 API keys can go into `t3code_env` (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`)
-from `/etc/ansible-gitops/secrets.yml` instead of an interactive login.
+from `/etc/ansible-gitops/vars.yml` instead of an interactive login.
 Agents commit as `t3code_user`, set `t3code_git_user_name` /
 `t3code_git_user_email`.
 
@@ -101,7 +101,7 @@ That is where t3 code's `$` skill picker and the agents themselves look for
 user-scope skills. A skill with the same name that is not a symlink managed
 by the sync is never touched; skills removed from the repo lose their link.
 
-Both variables live in `/etc/ansible-gitops/secrets.yml`:
+Both variables live in `/etc/ansible-gitops/vars.yml`:
 
 ```yaml
 t3code_skills_repo_url: "git@git.example.com:me/agent-skills.git"
@@ -163,8 +163,8 @@ t3code_git_user_email: me@example.com
 | `t3code_projects` | `[]` | project directories created (owned by the user) and registered |
 | `t3code_git_user_name` | `""` | git `user.name` for the user; both git vars empty = skip |
 | `t3code_git_user_email` | `""` | git `user.email` for the user |
-| `t3code_skills_repo_url` | `""` | skills repo url; empty disables the sync (secret: secrets.yml) |
-| `t3code_skills_repo_key` | `""` | path to the ssh key for the skills repo; empty = try without a key (secret: secrets.yml) |
+| `t3code_skills_repo_url` | `""` | skills repo url; empty disables the sync (secret: vars.yml) |
+| `t3code_skills_repo_key` | `""` | path to the ssh key for the skills repo; empty = try without a key (secret: vars.yml) |
 | `t3code_skills_repo_dir` | `<t3code_base_dir>/skills-repo` | shallow checkout of the skills repo |
 | `t3code_skills_script` | `<t3code_base_dir>/skills-sync.sh` | sync script run by the timer |
 | `t3code_skills_env_file` | `<t3code_base_dir>/skills-sync.env` | repo url and key path for the script (0600) |

@@ -1,7 +1,7 @@
 ---
 - name: Check that provider credentials are set
   ansible.builtin.fail:
-    msg: oauth2_proxy_client_id, oauth2_proxy_client_secret and oauth2_proxy_cookie_secret must be set in /etc/ansible-gitops/secrets.yml
+    msg: oauth2_proxy_client_id, oauth2_proxy_client_secret and oauth2_proxy_cookie_secret must be set in /etc/ansible-gitops/vars.yml
   when: oauth2_proxy_client_id is not defined or oauth2_proxy_client_secret is not defined or oauth2_proxy_cookie_secret is not defined
 
 - name: Check that allowed accounts are restricted

@@ -3,38 +3,70 @@
   hosts: all
   become: true
   pre_tasks:
-    - name: Check for host secrets file
+    - name: Check for legacy secrets file
       ansible.builtin.stat:
         path: /etc/ansible-gitops/secrets.yml
-      register: sbc_secrets_file
-    - name: Load host secrets
+      register: gitops_legacy_secrets_file
+    - name: Check for host vars file
+      ansible.builtin.stat:
+        path: /etc/ansible-gitops/vars.yml
+      register: gitops_vars_file
+    - name: Migrate the legacy secrets file to vars.yml
+      ansible.builtin.copy:
+        src: /etc/ansible-gitops/secrets.yml
+        dest: /etc/ansible-gitops/vars.yml
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0600"
+      when:
+        - gitops_legacy_secrets_file.stat.exists
+        - not gitops_vars_file.stat.exists
+    - name: Warn about the legacy secrets file
+      ansible.builtin.debug:
+        msg: >-
+          Both /etc/ansible-gitops/vars.yml and /etc/ansible-gitops/secrets.yml
+          exist, secrets.yml is ignored: merge it into vars.yml and remove it
+      when:
+        - gitops_legacy_secrets_file.stat.exists
+        - gitops_vars_file.stat.exists
+    - name: Load host variables and secrets
       ansible.builtin.include_vars:
-        file: /etc/ansible-gitops/secrets.yml
-      when: sbc_secrets_file.stat.exists
+        file: /etc/ansible-gitops/vars.yml
+      when: gitops_vars_file.stat.exists or gitops_legacy_secrets_file.stat.exists
     - name: Check for local roles file
       ansible.builtin.stat:
         path: /etc/ansible-gitops/roles.yml
-      register: sbc_local_roles_file
+      register: gitops_local_roles_file
     - name: Load local roles
       ansible.builtin.include_vars:
         file: /etc/ansible-gitops/roles.yml
-        name: sbc_local_roles
-      when: sbc_local_roles_file.stat.exists
+        name: gitops_local_roles
+      when: gitops_local_roles_file.stat.exists
     - name: Merge local roles into extra_roles
       ansible.builtin.set_fact:
-        extra_roles: "{{ extra_roles | default([]) + (sbc_local_roles.extra_roles | default([]) | difference(extra_roles | default([]))) }}"
-      when: sbc_local_roles_file.stat.exists
+        extra_roles: "{{ extra_roles | default([]) + (gitops_local_roles.extra_roles | default([]) | difference(extra_roles | default([]))) }}"
+      when: gitops_local_roles_file.stat.exists
     - name: Merge local remove_roles
       ansible.builtin.set_fact:
-        remove_roles: "{{ (remove_roles | default([])) + (sbc_local_roles.remove_roles | default([]) | difference(remove_roles | default([]))) }}"
-      when: sbc_local_roles_file.stat.exists
+        remove_roles: "{{ (remove_roles | default([])) + (gitops_local_roles.remove_roles | default([]) | difference(remove_roles | default([]))) }}"
+      when: gitops_local_roles_file.stat.exists
     - name: Override ansible-pull branch from local roles file
       ansible.builtin.set_fact:
-        ansible_pull_checkout: "{{ sbc_local_roles.ansible_pull_checkout }}"
+        ansible_pull_checkout: "{{ gitops_local_roles.ansible_pull_checkout }}"
       when:
-        - sbc_local_roles_file.stat.exists
-        - sbc_local_roles.ansible_pull_checkout is defined
-        - sbc_local_roles.ansible_pull_checkout | length > 0
+        - gitops_local_roles_file.stat.exists
+        - gitops_local_roles.ansible_pull_checkout is defined
+        - gitops_local_roles.ansible_pull_checkout | length > 0
+    - name: Expose local role variables
+      ansible.builtin.set_fact:
+        "{{ item.key }}": "{{ item.value }}"
+      loop: "{{ gitops_local_roles | dict2items | rejectattr('key', 'in', ['extra_roles', 'remove_roles', 'ansible_pull_checkout']) | list }}"
+      loop_control:
+        label: "{{ item.key }}"
+      when:
+        - gitops_local_roles_file.stat.exists
+        - item.key not in (hostvars[inventory_hostname] | list)
   roles:
     - role: ansible_pull
   tasks:
@@ -45,13 +77,13 @@
       register: remove_role_files
     - name: Remove device-local roles
       ansible.builtin.include_role:
-        name: "{{ sbc_remove_file.item }}"
+        name: "{{ gitops_remove_file.item }}"
         tasks_from: remove.yml
       loop: "{{ remove_role_files.results }}"
       loop_control:
-        label: "{{ sbc_remove_file.item }}"
-        loop_var: sbc_remove_file
-      when: sbc_remove_file.stat.exists
+        label: "{{ gitops_remove_file.item }}"
+        loop_var: gitops_remove_file
+      when: gitops_remove_file.stat.exists
     - name: Warn about roles without removal tasks
       ansible.builtin.debug:
         msg: "Role {{ item.item }} has no tasks/remove.yml, its artifacts stay on the device"
@@ -61,8 +93,8 @@
       when: not item.stat.exists
     - name: Apply device-specific roles
       ansible.builtin.include_role:
-        name: "{{ sbc_role }}"
+        name: "{{ gitops_role }}"
       loop: "{{ extra_roles | default([]) }}"
       loop_control:
-        loop_var: sbc_role
-      when: sbc_role not in (remove_roles | default([]))
+        loop_var: gitops_role
+      when: gitops_role not in (remove_roles | default([]))

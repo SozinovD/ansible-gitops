@@ -37,8 +37,8 @@ Check the connection on the device with
 | `netbird_extra_env` | `{}` | extra `NB_*` environment variables |
 
 `netbird_setup_key` is a device-local secret: create a setup key in the
-NetBird dashboard and put it in `/etc/ansible-gitops/secrets.yml`
-(see repo "Secrets"). The role fails early when it is not defined.
+NetBird dashboard and put it in `/etc/ansible-gitops/vars.yml`
+(see repo "Variables and secrets"). The role fails early when it is not defined.
 
 ## Dependencies
 

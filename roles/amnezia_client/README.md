@@ -44,7 +44,7 @@ device off from the network, so verify the config in bridge mode first.
 `amnezia_client_config` is the peer config as emitted by any AmneziaWG
 server (for example a peer config exported from the Amnezia app).
 It contains the peer private key, so it is a device-local secret: put
-it in `/etc/ansible-gitops/secrets.yml` (see repo "Secrets"):
+it in `/etc/ansible-gitops/vars.yml` (see repo "Variables and secrets"):
 
 ```yaml
 amnezia_client_config: |

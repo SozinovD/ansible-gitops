@@ -37,10 +37,10 @@ Communication with the user: concise, in Russian.
      and `file: state: absent` for the compose dir; keep data volumes and
      data directories. Roles deployed via Portainer API (see
      `roles/portainer_telegram`) remove their stack instead.
-- Secrets never live in this repo. Device-local secrets go to
-  `/etc/ansible-gitops/secrets.yml` (root-only 600), which `local.yml` loads via
+- Device variables and secrets never live in this repo. They go to
+  `/etc/ansible-gitops/vars.yml` (root-only 600), which `local.yml` loads via
   `include_vars` before applying roles — roles read them as ordinary vars.
-  Keep `examples/secrets.yml.example` in sync when a role adds a secret var.
+  Keep `examples/vars.yml.example` in sync when a role adds a variable.
 - Local role list (`/etc/ansible-gitops/roles.yml`, optional on the device) is
   merged into `extra_roles` by a `set_fact` in `local.yml` pre_tasks:
   appended after the `host_vars` list, duplicates skipped, order preserved
@@ -54,7 +54,9 @@ Communication with the user: concise, in Russian.
   host-side artifacts; see the compose-deploy pattern above. An
   `ansible_pull_checkout` key in that file overrides the branch the device
   pulls (set_fact in the same pre_tasks, wins over `host_vars` and role
-  defaults).
+  defaults). Every other key of `roles.yml` becomes a top-level variable
+  unless `vars.yml` already defines it. Do not use the `sbc_` prefix in
+  variable, register or file names.
 
 ## Adding a role: checklist
 

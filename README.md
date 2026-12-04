@@ -48,15 +48,15 @@ the systemd timer.
   can be overridden in `host_vars/<hostname>.yml`; the branch can also be set
   per device without a commit — see [Pull branch](#pull-branch).
 
-## Secrets
+## Variables and secrets
 
-Secrets (bot tokens, API keys) never live in this repo. Each device keeps them
-in `/etc/ansible-gitops/secrets.yml` (root-only, `chmod 600`), which `local.yml`
-loads before applying roles — variables there override role defaults, so roles
-read them as ordinary Ansible vars:
+Device variables and secrets (bot tokens, API keys) never live in this repo.
+Each device keeps them in `/etc/ansible-gitops/vars.yml` (root-only,
+`chmod 600`), which `local.yml` loads before applying roles — variables there
+override role defaults, so roles read them as ordinary Ansible vars:
 
 ```yaml
-# /etc/ansible-gitops/secrets.yml
+# /etc/ansible-gitops/vars.yml
 portainer_telegram_bot_token: "123456:ABC-DEF..."
 portainer_telegram_api_key: "ptr_..."
 portainer_telegram_allowed_chat_ids: "123456789"
@@ -66,15 +66,21 @@ Create the file once per device (scp or on console):
 
 ```bash
 sudo install -d -m 700 /etc/ansible-gitops
-sudo tee /etc/ansible-gitops/secrets.yml >/dev/null <<'EOF'
+sudo tee /etc/ansible-gitops/vars.yml >/dev/null <<'EOF'
 ...
 EOF
-sudo chmod 600 /etc/ansible-gitops/secrets.yml
+sudo chmod 600 /etc/ansible-gitops/vars.yml
 ```
 
 The file is outside the repo and survives ansible-pull runs untouched.
 A sample with all variables the roles read from it:
-[`examples/secrets.yml.example`](examples/secrets.yml.example).
+[`examples/vars.yml.example`](examples/vars.yml.example).
+
+Devices set up before the rename keep their variables in
+`/etc/ansible-gitops/secrets.yml`: on the first run `local.yml` copies that
+file to `vars.yml` and from then on reads only `vars.yml`. While both files
+exist the run warns — merge anything missing into `vars.yml` and delete
+`secrets.yml`.
 
 ## Local roles
 
@@ -104,8 +110,10 @@ remove_roles:
 ```
 
 Variables for locally added roles can live in the same file or in
-`/etc/ansible-gitops/secrets.yml`. Both files are outside the repo and survive
-ansible-pull runs untouched. A sample:
+`/etc/ansible-gitops/vars.yml` (besides `extra_roles`, `remove_roles` and
+`ansible_pull_checkout`, every key of `roles.yml` becomes a variable). A
+variable set in both files takes the value from `vars.yml`. Both files are
+outside the repo and survive ansible-pull runs untouched. A sample:
 [`examples/roles.yml.example`](examples/roles.yml.example).
 
 ## Pull branch
@@ -187,7 +195,7 @@ Details, variables and dependencies are documented in each role's `README.md`.
 ```
 local.yml                       entry playbook for ansible-pull
 bootstrap.sh                    initial setup
-examples/                       sample /etc/ansible-gitops/secrets.yml and roles.yml
+examples/                       sample /etc/ansible-gitops/vars.yml and roles.yml
 host_vars/<hostname>.yml        per-device variables and list of roles
 roles/ansible_pull/             installs ansible, service, and the update timer
 roles/common/                   base packages, shell aliases, editor, fail2ban

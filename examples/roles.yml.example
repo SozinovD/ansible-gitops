@@ -14,7 +14,8 @@ extra_roles:
 # remove_roles:
 #   - portainer
 
-# Variables for locally added roles can live here or in secrets.yml:
+# Variables for locally added roles can live here or in vars.yml; a variable
+# set in both files takes the value from vars.yml:
 # wifi_hotspot_interface: mlan0
 # wifi_hotspot_ap_ssid: SBC-Hotspot
 

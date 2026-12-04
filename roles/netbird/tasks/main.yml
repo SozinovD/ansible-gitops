@@ -1,7 +1,7 @@
 ---
 - name: Check that a setup key is provided
   ansible.builtin.fail:
-    msg: netbird_setup_key is not defined; put it in /etc/ansible-gitops/secrets.yml
+    msg: netbird_setup_key is not defined; put it in /etc/ansible-gitops/vars.yml
   when: netbird_setup_key is not defined
 
 - name: Check for tun device

@@ -15,6 +15,13 @@
     group: root
     mode: "0755"
 
+- name: Require a key path for the deploy key
+  ansible.builtin.assert:
+    that: ansible_pull_key_path | length > 0
+    msg: ansible_pull_key_path is required when ansible_pull_deploy_key is set
+    quiet: true
+  when: ansible_pull_deploy_key | length > 0
+
 - name: Create directory for repo ssh key
   ansible.builtin.file:
     path: "{{ ansible_pull_key_path | dirname }}"
@@ -22,6 +29,7 @@
     owner: root
     group: root
     mode: "0700"
+  when: ansible_pull_deploy_key | length > 0
 
 - name: Deploy read-only key for repo access
   ansible.builtin.copy:

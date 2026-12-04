@@ -40,6 +40,10 @@ the systemd timer.
   after downtime).
 - The service clones the repo into `/var/lib/ansible-pull` and runs
   `local.yml` against itself (inventory: `<hostname>,`).
+- Only one run at a time: the service holds an `flock` on
+  `/run/lock/ansible-gitops.lock` for the whole run and `bootstrap.sh` takes
+  the same lock for its first run, so a timer run that elapses during the
+  first run waits instead of applying `local.yml` concurrently.
 - Device-specific settings and roles: `host_vars/<hostname>.yml`
   (see `host_vars/rpi-01.yml.example`), add roles for the device to
   `extra_roles`. A device can also add roles locally without touching the

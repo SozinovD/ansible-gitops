@@ -29,4 +29,5 @@ else
 fi
 
 cd "$WORKDIR"
-$SUDO ansible-playbook -i "$(hostname)," -c local local.yml
+LOCK_FILE="$(awk '$1 == "ansible_pull_lock_file:" { print $2 }' roles/ansible_pull/defaults/main.yml)"
+$SUDO flock "$LOCK_FILE" ansible-playbook -i "$(hostname)," -c local local.yml

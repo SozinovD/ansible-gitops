@@ -7,8 +7,10 @@
   check_mode: false
 
 - name: Detect the filesystem of the swap directory
-  ansible.builtin.command:
-    cmd: findmnt -n -o FSTYPE -T {{ swap_file_path | dirname }}
+  ansible.builtin.shell: |
+    dir={{ swap_file_path | dirname }}
+    while [ ! -d "$dir" ]; do dir=$(dirname "$dir"); done
+    findmnt -n -o FSTYPE -T "$dir"
   register: swap_dir_fs
   changed_when: false
   check_mode: false

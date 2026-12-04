@@ -349,6 +349,14 @@
         group: root
         mode: "0644"
 
+    - name: Create the networking service drop-in directory
+      ansible.builtin.file:
+        path: /etc/systemd/system/networking.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
     - name: Wait for bridge ports at boot
       ansible.builtin.template:
         src: networking-wait-ports.conf.j2

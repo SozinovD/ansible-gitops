@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  author: SozinovD
+  description: Proxmox VE (arm64) on top of Raspberry Pi OS / Armbian Trixie
+  license: MIT
+  min_ansible_version: "2.14"
+  platforms:
+    - name: Debian
+      versions:
+        - trixie
+
+dependencies: []

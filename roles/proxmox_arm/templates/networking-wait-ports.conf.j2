@@ -1,0 +1,4 @@
+[Service]
+{% for port in proxmox_arm_bridge_ports %}
+ExecStartPre=/bin/sh -c 'i=0; while [ $i -lt {{ proxmox_arm_bridge_port_wait }} ] && [ ! -e /sys/class/net/{{ port }} ]; do sleep 1; i=$((i + 1)); done'
+{% endfor %}

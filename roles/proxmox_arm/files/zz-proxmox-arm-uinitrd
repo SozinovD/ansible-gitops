@@ -1,0 +1,8 @@
+#!/bin/sh -e
+
+image=$(readlink /boot/Image || true)
+[ -n "$image" ] || exit 0
+version=$(basename "$image")
+version=${version#vmlinuz-}
+[ -e "/boot/uInitrd-$version" ] || exit 0
+ln -sfn "uInitrd-$version" /boot/uInitrd

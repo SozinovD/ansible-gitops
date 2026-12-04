@@ -1,0 +1,429 @@
+---
+- name: Require Debian 13 on arm64
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'Debian'
+      - ansible_facts['distribution_major_version'] == '13'
+      - ansible_facts['architecture'] in ['aarch64', 'arm64']
+    msg: >-
+      Proxmox VE for arm64 is published for Debian 13 (trixie) only, this host
+      runs {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}
+      on {{ ansible_facts['architecture'] }}
+    quiet: true
+
+- name: Validate the bridge configuration
+  when: proxmox_arm_bridge_ports | length > 0
+  block:
+    - name: Require bridge address, gateway and DNS
+      ansible.builtin.assert:
+        that:
+          - proxmox_arm_bridge_address is search('^[0-9.]+/[0-9]+$')
+          - proxmox_arm_bridge_gateway is search('^[0-9.]+$')
+          - proxmox_arm_dns is sequence
+          - proxmox_arm_dns is not string
+          - proxmox_arm_dns | length > 0
+        msg: >-
+          proxmox_arm_bridge_address (CIDR), proxmox_arm_bridge_gateway and
+          proxmox_arm_dns are required when proxmox_arm_bridge_ports is set
+        quiet: true
+
+    - name: Check bridge ports
+      ansible.builtin.stat:
+        path: /sys/class/net/{{ item }}
+      loop: "{{ proxmox_arm_bridge_ports }}"
+      register: proxmox_arm_bridge_port_check
+
+    - name: Require existing bridge ports
+      ansible.builtin.assert:
+        that: port_check.stat.exists
+        msg: "Bridge port {{ port_check.item }} does not exist on this host"
+        quiet: true
+      loop: "{{ proxmox_arm_bridge_port_check.results }}"
+      loop_control:
+        label: "{{ port_check.item }}"
+        loop_var: port_check
+
+    - name: Check bridge ports for wireless interfaces
+      ansible.builtin.stat:
+        path: /sys/class/net/{{ item }}/wireless
+      loop: "{{ proxmox_arm_bridge_ports }}"
+      register: proxmox_arm_bridge_port_wireless
+
+    - name: Refuse wireless bridge ports
+      ansible.builtin.assert:
+        that: not port_check.stat.exists
+        msg: >-
+          {{ port_check.item }} is a wireless interface: a client-mode Wi-Fi link
+          cannot pass bridged frames, use Ethernet or leave
+          proxmox_arm_bridge_ports empty
+        quiet: true
+      loop: "{{ proxmox_arm_bridge_port_wireless.results }}"
+      loop_control:
+        label: "{{ port_check.item }}"
+        loop_var: port_check
+
+- name: Install prerequisites
+  ansible.builtin.package:
+    name:
+      - ca-certificates
+      - debconf-utils
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Download Proxmox signing key
+  ansible.builtin.get_url:
+    url: "{{ proxmox_arm_keyring_url }}"
+    dest: "{{ proxmox_arm_keyring_file }}"
+    checksum: "sha256:{{ proxmox_arm_keyring_sha256 }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Deploy Proxmox VE apt repository
+  ansible.builtin.template:
+    src: pve.sources.j2
+    dest: "{{ proxmox_arm_repo_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  register: proxmox_arm_repo
+
+- name: Update apt cache after repository change
+  ansible.builtin.apt:
+    update_cache: true
+  when: proxmox_arm_repo is changed
+
+- name: Check for cloud-init
+  ansible.builtin.stat:
+    path: /etc/cloud/cloud.cfg.d
+  register: proxmox_arm_cloud_init
+
+- name: Stop cloud-init from rewriting /etc/hosts
+  ansible.builtin.copy:
+    content: "manage_etc_hosts: false\n"
+    dest: /etc/cloud/cloud.cfg.d/99-proxmox-arm.cfg
+    owner: root
+    group: root
+    mode: "0644"
+  when: proxmox_arm_cloud_init.stat.exists
+
+- name: Remove the loopback hostname entry
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: "^127\\.0\\.1\\.1\\s"
+    state: absent
+
+- name: Compute node names
+  ansible.builtin.set_fact:
+    proxmox_arm_node_names: "{{ [ansible_facts['hostname']] + ([ansible_facts['hostname'] ~ '.' ~ ansible_facts['domain']] if ansible_facts['domain'] else []) }}"
+
+- name: Resolve the hostname to the node IP address
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: "^{{ proxmox_arm_node_ip | regex_escape }}\\s"
+    line: "{{ proxmox_arm_node_ip }} {{ proxmox_arm_node_names | unique | join(' ') }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart Proxmox VE web services
+
+- name: Check hostname resolution
+  ansible.builtin.command:
+    cmd: hostname --ip-address
+  register: proxmox_arm_hostname_ips
+  changed_when: false
+
+- name: Require a non-loopback address for the hostname
+  ansible.builtin.assert:
+    that: 'proxmox_arm_hostname_ips.stdout | split | reject("search", "^(127\.|::1)") | list | length > 0'
+    msg: "{{ ansible_facts['hostname'] }} resolves to loopback only, check /etc/hosts and proxmox_arm_node_ip"
+    quiet: true
+
+- name: Check for installed Proxmox VE
+  ansible.builtin.stat:
+    path: /usr/bin/pveproxy
+  register: proxmox_arm_installed
+
+- name: Preseed postfix mailer type
+  ansible.builtin.debconf:
+    name: postfix
+    question: postfix/main_mailer_type
+    value: "{{ proxmox_arm_postfix_mailer_type }}"
+    vtype: select
+
+- name: Preseed postfix mail name
+  ansible.builtin.debconf:
+    name: postfix
+    question: postfix/mailname
+    value: "{{ proxmox_arm_node_names | last }}"
+    vtype: string
+
+- name: Preseed postfix relay host
+  ansible.builtin.debconf:
+    name: postfix
+    question: postfix/relayhost
+    value: "{{ proxmox_arm_postfix_relayhost }}"
+    vtype: string
+  when: proxmox_arm_postfix_relayhost | length > 0
+
+- name: Install Proxmox VE
+  ansible.builtin.package:
+    name: "{{ proxmox_arm_packages }}"
+    state: present
+  register: proxmox_arm_install
+  notify: Reboot for Proxmox VE
+
+- name: Check for the Armbian uInitrd hook
+  ansible.builtin.stat:
+    path: /etc/initramfs/post-update.d/99-uboot
+  register: proxmox_arm_uinitrd_hook
+
+- name: Keep the boot initramfs on the board kernel
+  ansible.builtin.copy:
+    src: zz-proxmox-arm-uinitrd
+    dest: /etc/initramfs/post-update.d/zz-proxmox-arm-uinitrd
+    owner: root
+    group: root
+    mode: "0755"
+  when: proxmox_arm_uinitrd_hook.stat.exists
+
+- name: Point the boot initramfs at the board kernel
+  ansible.builtin.file:
+    src: "uInitrd-{{ ansible_facts['kernel'] }}"
+    dest: /boot/uInitrd
+    state: link
+    force: true
+  when: proxmox_arm_uinitrd_hook.stat.exists
+
+- name: Check enterprise repositories
+  ansible.builtin.stat:
+    path: /etc/apt/sources.list.d/{{ item }}.sources
+  loop:
+    - pve-enterprise
+    - ceph
+  register: proxmox_arm_enterprise_repos
+
+- name: Disable enterprise repositories
+  ansible.builtin.lineinfile:
+    path: /etc/apt/sources.list.d/{{ item.item }}.sources
+    regexp: "^Enabled:"
+    line: "Enabled: no"
+    insertafter: EOF
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ proxmox_arm_enterprise_repos.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when:
+    - not proxmox_arm_enterprise_repo
+    - item.stat.exists
+
+- name: Remove packages conflicting with Proxmox VE
+  ansible.builtin.package:
+    name: "{{ proxmox_arm_remove_packages }}"
+    state: absent
+
+- name: Check for systemd-timesyncd
+  ansible.builtin.stat:
+    path: /lib/systemd/system/systemd-timesyncd.service
+  register: proxmox_arm_timesyncd_unit
+
+- name: Stop systemd-timesyncd in favour of chrony
+  ansible.builtin.systemd_service:
+    name: systemd-timesyncd
+    state: stopped
+    enabled: false
+  when:
+    - "'chrony' in proxmox_arm_packages"
+    - proxmox_arm_timesyncd_unit.stat.exists
+
+- name: Create systemd manager configuration directory
+  ansible.builtin.file:
+    path: "{{ proxmox_arm_watchdog_dropin | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Disable the systemd watchdog
+  ansible.builtin.copy:
+    content: |
+      [Manager]
+      RuntimeWatchdogSec=0
+    dest: "{{ proxmox_arm_watchdog_dropin }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reexec systemd
+
+- name: Start Proxmox VE cluster filesystem
+  ansible.builtin.systemd_service:
+    name: pve-cluster
+    state: started
+    enabled: true
+
+- name: Find Proxmox VE services that failed without the cluster
+  ansible.builtin.command:
+    cmd: systemctl list-units --state=failed --plain --no-legend "pve*"
+  register: proxmox_arm_failed_units
+  changed_when: false
+
+- name: Restart failed Proxmox VE services
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: restarted
+  loop: "{{ proxmox_arm_failed_units.stdout_lines | map('split') | map('first') | list }}"
+
+- name: Convert networking to ifupdown2
+  when: proxmox_arm_bridge_ports | length > 0
+  block:
+    - name: Install ifupdown2
+      ansible.builtin.package:
+        name: ifupdown2
+        state: present
+
+    - name: Deploy network interfaces
+      ansible.builtin.template:
+        src: interfaces.j2
+        dest: "{{ proxmox_arm_interfaces_file }}"
+        owner: root
+        group: root
+        mode: "0644"
+      register: proxmox_arm_interfaces
+
+    - name: Drop the pending network interfaces PVE would commit on reboot
+      ansible.builtin.file:
+        path: "{{ proxmox_arm_interfaces_file }}.new"
+        state: absent
+
+    - name: Validate network interfaces
+      ansible.builtin.command:
+        cmd: ifquery -a
+      changed_when: false
+
+    - name: Remove NetworkManager
+      ansible.builtin.apt:
+        name: network-manager
+        state: absent
+        purge: true
+      register: proxmox_arm_network_manager
+
+    - name: Disable systemd-networkd
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: stopped
+        enabled: false
+        masked: true
+      loop:
+        - systemd-networkd.socket
+        - systemd-networkd
+        - systemd-networkd-wait-online
+      register: proxmox_arm_networkd
+
+    - name: Flush addresses left by the previous network manager
+      ansible.builtin.command:
+        cmd: "ip address flush dev {{ item }}"
+      loop: "{{ proxmox_arm_bridge_ports }}"
+      when: proxmox_arm_network_manager is changed or proxmox_arm_networkd is changed
+      changed_when: true
+
+    - name: Check resolv.conf
+      ansible.builtin.stat:
+        path: "{{ proxmox_arm_resolv_conf }}"
+        follow: false
+      register: proxmox_arm_resolv
+
+    - name: Remove the resolv.conf symlink
+      ansible.builtin.file:
+        path: "{{ proxmox_arm_resolv_conf }}"
+        state: absent
+      when: proxmox_arm_resolv.stat.islnk | default(false)
+
+    - name: Deploy resolv.conf
+      ansible.builtin.copy:
+        content: "{{ proxmox_arm_dns | map('regex_replace', '^', 'nameserver ') | join('\n') }}\n"
+        dest: "{{ proxmox_arm_resolv_conf }}"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Create the networking service drop-in directory
+      ansible.builtin.file:
+        path: /etc/systemd/system/networking.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Wait for bridge ports at boot
+      ansible.builtin.template:
+        src: networking-wait-ports.conf.j2
+        dest: /etc/systemd/system/networking.service.d/10-wait-bridge-ports.conf
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Enable networking service
+      ansible.builtin.systemd_service:
+        name: networking
+        enabled: true
+        daemon_reload: true
+
+    - name: Check bridge address
+      ansible.builtin.command:
+        cmd: "ip -o -4 addr show dev {{ proxmox_arm_bridge_name }}"
+      register: proxmox_arm_bridge_state
+      changed_when: false
+      failed_when: false
+
+    - name: Apply network interfaces
+      ansible.builtin.command:
+        cmd: ifreload -a
+      changed_when: true
+      when: >-
+        proxmox_arm_interfaces is changed or proxmox_arm_network_manager is changed
+        or proxmox_arm_networkd is changed
+        or proxmox_arm_bridge_address not in proxmox_arm_bridge_state.stdout
+
+    - name: Require bridge address
+      ansible.builtin.command:
+        cmd: "ip -o -4 addr show dev {{ proxmox_arm_bridge_name }}"
+      register: proxmox_arm_bridge_state
+      changed_when: false
+      failed_when: proxmox_arm_bridge_address not in proxmox_arm_bridge_state.stdout
+
+- name: Check for KVM
+  ansible.builtin.stat:
+    path: /dev/kvm
+  register: proxmox_arm_kvm
+
+- name: Warn about missing KVM
+  ansible.builtin.debug:
+    msg: >-
+      /dev/kvm is missing: VMs run under software emulation (TCG), LXC
+      containers are not affected. On Raspberry Pi 5 add dtparam=kvm=on to
+      /boot/firmware/config.txt and reboot.
+  when: not proxmox_arm_kvm.stat.exists
+
+- name: Check AppArmor
+  ansible.builtin.command:
+    cmd: cat /sys/module/apparmor/parameters/enabled
+  register: proxmox_arm_apparmor
+  changed_when: false
+  failed_when: false
+
+- name: Warn about disabled AppArmor
+  ansible.builtin.debug:
+    msg: >-
+      AppArmor is not enabled by the board kernel: LXC containers may fail
+      to start.
+  when: proxmox_arm_apparmor.stdout | default('') != 'Y'
+
+- name: Apply pending handler runs
+  ansible.builtin.meta: flush_handlers
+
+- name: Report Proxmox VE web UI
+  ansible.builtin.debug:
+    msg: "Proxmox VE web UI: https://{{ proxmox_arm_node_ip }}:8006 (PAM realm, root)"

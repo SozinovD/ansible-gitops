@@ -371,13 +371,23 @@
         enabled: true
         daemon_reload: true
 
+    - name: Check bridge address
+      ansible.builtin.command:
+        cmd: "ip -o -4 addr show dev {{ proxmox_arm_bridge_name }}"
+      register: proxmox_arm_bridge_state
+      changed_when: false
+      failed_when: false
+
     - name: Apply network interfaces
       ansible.builtin.command:
         cmd: ifreload -a
       changed_when: true
-      when: proxmox_arm_interfaces is changed or proxmox_arm_network_manager is changed or proxmox_arm_networkd is changed
+      when: >-
+        proxmox_arm_interfaces is changed or proxmox_arm_network_manager is changed
+        or proxmox_arm_networkd is changed
+        or proxmox_arm_bridge_address not in proxmox_arm_bridge_state.stdout
 
-    - name: Check bridge address
+    - name: Require bridge address
       ansible.builtin.command:
         cmd: "ip -o -4 addr show dev {{ proxmox_arm_bridge_name }}"
       register: proxmox_arm_bridge_state

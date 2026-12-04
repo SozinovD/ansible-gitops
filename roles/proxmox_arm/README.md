@@ -77,7 +77,9 @@ only when `proxmox_arm_bridge_ports` is set:
    a `systemd-resolved` or NetworkManager symlink, nothing else rewrites it
    afterwards);
 4. enables `networking.service` and applies the configuration with
-   `ifreload -a`, then checks that `vmbr0` carries `proxmox_arm_bridge_address`.
+   `ifreload -a` (whenever the file, the network manager or networkd changed,
+   or `vmbr0` does not carry its address yet, e.g. after an interrupted
+   run), then checks that `vmbr0` carries `proxmox_arm_bridge_address`.
    A drop-in makes `networking.service` wait at boot until every bridge port
    shows up in `/sys/class/net` (up to `proxmox_arm_bridge_port_wait`
    seconds): on Armbian udev renames the Ethernet port to its final name

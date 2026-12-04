@@ -1,0 +1,6 @@
+---
+swap_file_path: /swap/swapfile
+swap_file_size: "8G"
+swap_file_priority: -2
+swap_file_fill_timeout: 3600
+swap_zram_algorithm: lz4

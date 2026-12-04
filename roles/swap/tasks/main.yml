@@ -1,0 +1,171 @@
+---
+- name: Read active swap devices
+  ansible.builtin.command:
+    cmd: swapon --show=NAME --noheadings
+  register: swap_active
+  changed_when: false
+  check_mode: false
+
+- name: Detect the filesystem of the swap directory
+  ansible.builtin.command:
+    cmd: findmnt -n -o FSTYPE -T {{ swap_file_path | dirname }}
+  register: swap_dir_fs
+  changed_when: false
+  check_mode: false
+
+- name: Check for a dedicated btrfs subvolume
+  ansible.builtin.command:
+    cmd: btrfs subvolume show {{ swap_file_path | dirname }}
+  register: swap_dir_subvolume
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: swap_dir_fs.stdout == "btrfs"
+
+- name: Create a dedicated btrfs subvolume for the swap file
+  ansible.builtin.command:
+    cmd: btrfs subvolume create {{ swap_file_path | dirname }}
+  when:
+    - swap_dir_fs.stdout == "btrfs"
+    - swap_dir_subvolume.rc != 0
+
+- name: Create the swap directory
+  ansible.builtin.file:
+    path: "{{ swap_file_path | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Check the swap file
+  ansible.builtin.stat:
+    path: "{{ swap_file_path }}"
+  register: swap_file_state
+
+- name: Mark the swap file for recreation
+  ansible.builtin.set_fact:
+    swap_file_recreate: "{{ not swap_file_state.stat.exists or swap_file_state.stat.size != (swap_file_size | human_to_bytes) }}"
+  changed_when: false
+
+- name: Remove the swap file with a wrong size
+  when:
+    - swap_file_state.stat.exists
+    - swap_file_recreate
+  block:
+    - name: Disable the swap file
+      ansible.builtin.command:
+        cmd: swapoff {{ swap_file_path }}
+      changed_when: false
+      failed_when: false
+
+    - name: Delete the swap file
+      ansible.builtin.file:
+        path: "{{ swap_file_path }}"
+        state: absent
+
+- name: Create the swap file
+  when: swap_file_recreate
+  block:
+    - name: Create an empty swap file
+      ansible.builtin.command:
+        cmd: truncate -s 0 {{ swap_file_path }}
+
+    - name: Disable copy-on-write on the swap file
+      ansible.builtin.command:
+        cmd: chattr +C {{ swap_file_path }}
+      when: swap_dir_fs.stdout == "btrfs"
+
+    - name: Fill the swap file
+      ansible.builtin.command:
+        cmd: dd if=/dev/zero of={{ swap_file_path }} bs=1M count={{ (swap_file_size | human_to_bytes) // 1048576 }} status=none
+      async: "{{ swap_file_fill_timeout }}"
+
+    - name: Format the swap file
+      ansible.builtin.command:
+        cmd: mkswap {{ swap_file_path }}
+
+- name: Set swap file permissions
+  ansible.builtin.file:
+    path: "{{ swap_file_path }}"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Enable the swap file
+  ansible.builtin.command:
+    cmd: swapon -p {{ swap_file_priority }} {{ swap_file_path }}
+  when: swap_file_path not in swap_active.stdout_lines
+
+- name: Add the swap file to fstab
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: "^{{ swap_file_path }}\\s"
+    line: "{{ swap_file_path }} none swap sw{{ ',pri=' ~ swap_file_priority if swap_file_priority >= 0 else '' }} 0 0"
+  notify: Reload systemd manager
+
+- name: Check for Armbian zram config
+  ansible.builtin.stat:
+    path: /usr/lib/armbian/armbian-zram-config
+  register: swap_zram_script
+
+- name: Configure zram swap
+  when: swap_zram_script.stat.exists
+  block:
+    - name: Enable zram swap
+      ansible.builtin.lineinfile:
+        path: /etc/default/armbian-zram-config
+        regexp: "^ENABLED="
+        line: "ENABLED=true"
+
+    - name: Set the zram swap algorithm
+      ansible.builtin.lineinfile:
+        path: /etc/default/armbian-zram-config
+        regexp: "^SWAP_ALGORITHM="
+        line: "SWAP_ALGORITHM={{ swap_zram_algorithm }}"
+
+    - name: Check the zram0 compression algorithm
+      ansible.builtin.command:
+        cmd: grep -q '\[{{ swap_zram_algorithm }}\]' /sys/block/zram0/comp_algorithm
+      register: swap_zram_algorithm_live
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Recreate zram0 with the configured algorithm
+      ansible.builtin.shell:
+        cmd: |
+          set -e
+          sys=/sys/block/zram0
+          size=$(cat "$sys/disksize")
+          limit=$(awk '{print $4}' "$sys/mm_stat")
+          priority=$(awk '$1 == "/dev/zram0" {print $5}' /proc/swaps)
+          swapoff /dev/zram0
+          echo 1 > "$sys/reset"
+          echo {{ swap_zram_algorithm }} > "$sys/comp_algorithm"
+          echo -n "$size" > "$sys/disksize"
+          echo -n "$limit" > "$sys/mem_limit"
+          mkswap /dev/zram0
+          swapon -p "$priority" /dev/zram0
+      when:
+        - "'/dev/zram0' in swap_active.stdout_lines"
+        - swap_zram_algorithm_live.rc != 0
+
+    - name: Report inactive zram swap
+      ansible.builtin.debug:
+        msg: >-
+          zram0 is not an active swap device, armbian-zram-config creates it
+          on the next boot
+      when: "'/dev/zram0' not in swap_active.stdout_lines"
+
+    - name: Check zswap
+      ansible.builtin.command:
+        cmd: cat /sys/module/zswap/parameters/enabled
+      register: swap_zswap
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Disable zswap
+      ansible.builtin.shell:
+        cmd: echo 0 > /sys/module/zswap/parameters/enabled
+      when: swap_zswap.rc == 0 and swap_zswap.stdout | trim != "N"

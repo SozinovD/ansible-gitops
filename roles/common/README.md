@@ -35,7 +35,7 @@ devices.
 | `common_fail2ban_jails` | `sshd: {backend: systemd}` | jail name → jail.local options (`enabled` key optional, default true) |
 
 `common_fail2ban_extra_ignoreip` is meant to be set per device in
-`/etc/ansible-gitops/secrets.yml` (VPN subnet, the git server the repo is
+`/etc/ansible-gitops/vars.yml` (VPN subnet, the git server the repo is
 pulled from, ...) — it is merged with `common_fail2ban_ignoreip` and
 duplicates are dropped.
 

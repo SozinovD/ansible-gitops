@@ -79,7 +79,7 @@ docker_arm_rebuild_local_images:
     test: app --version
 ```
 
-Variables can also go into `/etc/ansible-gitops/secrets.yml` — the role
+Variables can also go into `/etc/ansible-gitops/vars.yml` — the role
 has no secrets of its own. `docker_daemon_config` is read by the `docker`
 role before this one runs; a change restarts Docker, which restarts every
 container on the host.

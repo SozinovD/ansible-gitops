@@ -32,8 +32,8 @@ authelia_access_rules:
     policy: one_factor
 ```
 
-Secrets in `/etc/ansible-gitops/secrets.yml` (generate with
-`openssl rand -hex 32`; see repo "Secrets"):
+Secrets in `/etc/ansible-gitops/vars.yml` (generate with
+`openssl rand -hex 32`; see repo "Variables and secrets"):
 
 ```yaml
 authelia_jwt_secret: "..."
@@ -41,7 +41,7 @@ authelia_session_secret: "..."
 authelia_storage_encryption_key: "..."
 ```
 
-Users (also fine in `secrets.yml` — they contain password hashes) are a dict
+Users (also fine in `vars.yml` — they contain password hashes) are a dict
 of `name: {password, displayname, groups}`; generate a hash with
 `docker run --rm authelia/authelia authelia crypto hash generate argon2`:
 
@@ -72,9 +72,9 @@ authelia_users:
 | `authelia_log_level` | `info` | log level |
 | `authelia_users` | `{}` | users database, see above |
 | `authelia_extra_config` | `""` | raw configuration appended to `configuration.yml` |
-| `authelia_jwt_secret` | — | jwt secret (secret: secrets.yml) |
-| `authelia_session_secret` | — | session secret (secret: secrets.yml) |
-| `authelia_storage_encryption_key` | — | storage encryption key (secret: secrets.yml) |
+| `authelia_jwt_secret` | — | jwt secret (secret: vars.yml) |
+| `authelia_session_secret` | — | session secret (secret: vars.yml) |
+| `authelia_storage_encryption_key` | — | storage encryption key (secret: vars.yml) |
 
 The role fails early when `authelia_session_domain` or any of the three
 secrets is missing. Back up `authelia_data_dir` together with

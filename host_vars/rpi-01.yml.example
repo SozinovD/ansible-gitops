@@ -16,6 +16,7 @@ extra_roles:
   # - docker_arm_rebuild_local
   # - cron
   # - proxmox_arm
+  # - swap
 
 # common_packages:
 #   - vim
@@ -94,6 +95,10 @@ extra_roles:
 #   - 192.168.1.1
 # proxmox_arm_node_ip: 192.168.1.10    # only if the default route is a VPN
 # proxmox_arm_reboot: false            # keep running after the first install
+
+# swap: swap file on the disk as the overflow tier for zram (Armbian)
+# swap_file_size: 8G                   # created in /swap/swapfile, NOCOW on btrfs
+# swap_file_priority: -2               # keep it below the zram priority (5)
 
 hermes_agent_env:
   HERMES_LOG_LEVEL: info

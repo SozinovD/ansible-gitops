@@ -10,5 +10,5 @@ ansible_pull_randomized_delay: 5min
 ansible_pull_only_changed: false
 ansible_pull_clean: true
 ansible_pull_deploy_key: ""
-ansible_pull_key_path: /etc/ansible-pull/id_ed25519
+ansible_pull_key_path: ""
 ansible_pull_lock_file: /run/lock/ansible-gitops.lock

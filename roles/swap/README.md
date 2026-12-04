@@ -13,7 +13,9 @@ swap is only used once zram is full.
   the file, `/swap` by default): a subvolume with an active swap file cannot
   be snapshotted, so the file must not stay in the root subvolume that
   snapper snapshots. The subvolume is created when the directory is not one
-  yet. The file is created NOCOW (`truncate` → `chattr +C` → `dd` →
+  yet (the filesystem is detected on the closest existing parent directory:
+  `findmnt -T` of util-linux ≥ 2.38 exits with an error on a path that does
+  not exist). The file is created NOCOW (`truncate` → `chattr +C` → `dd` →
   `chmod 600` → `mkswap`), as required for a swap file on btrfs.
 - Filling an 8 GiB file takes minutes on slow storage: the `dd` step runs
   with `async` (`swap_file_fill_timeout` seconds) so the run is not tied to

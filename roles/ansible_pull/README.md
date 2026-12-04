@@ -12,6 +12,11 @@ This is the only role `local.yml` applies unconditionally.
   (every `ansible_pull_interval`, catch-up after downtime).
 - Optionally installs a read-only deploy key (`ansible_pull_deploy_key`) for
   private repos.
+- Serializes playbook runs: the service takes an `flock` on
+  `ansible_pull_lock_file` before running `ansible-pull`, and `bootstrap.sh`
+  takes the same lock for its first run, so the first run and a timer run
+  that elapse at the same time (the timer fires right after boot) never
+  apply `local.yml` concurrently; the second one waits.
 
 ## Variables
 
@@ -31,6 +36,7 @@ Defaults in [defaults/main.yml](defaults/main.yml):
 | `ansible_pull_clean` | `true` | `-C` flag for ansible-pull |
 | `ansible_pull_deploy_key` | `""` | private deploy key content; empty = skip |
 | `ansible_pull_key_path` | `/etc/ansible-pull/id_ed25519` | where to store it |
+| `ansible_pull_lock_file` | `/run/lock/ansible-gitops.lock` | `flock` file held for the whole run, shared with `bootstrap.sh` |
 
 `ansible_pull_checkout` can also be pinned per device without a commit, in
 `/etc/ansible-gitops/roles.yml` — see root README "Pull branch".

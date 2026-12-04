@@ -293,6 +293,11 @@
         mode: "0644"
       register: proxmox_arm_interfaces
 
+    - name: Drop the pending network interfaces PVE would commit on reboot
+      ansible.builtin.file:
+        path: "{{ proxmox_arm_interfaces_file }}.new"
+        state: absent
+
     - name: Validate network interfaces
       ansible.builtin.command:
         cmd: ifquery -a
@@ -345,7 +350,7 @@
         mode: "0644"
 
     - name: Wait for bridge ports at boot
-      ansible.builtin.copy:
+      ansible.builtin.template:
         src: networking-wait-ports.conf.j2
         dest: /etc/systemd/system/networking.service.d/10-wait-bridge-ports.conf
         owner: root

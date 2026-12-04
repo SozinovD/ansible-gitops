@@ -60,7 +60,11 @@ only when `proxmox_arm_bridge_ports` is set:
 
 1. installs `ifupdown2`, renders `/etc/network/interfaces` with every port
    as `manual` and `vmbr0` as a static bridge carrying the node IP, and
-   validates it with `ifquery -a` before touching anything;
+   validates it with `ifquery -a` before touching anything. The `ifupdown2`
+   postinst leaves a normalized copy of the pre-bridge config as
+   `/etc/network/interfaces.new`, and `pvenetcommit.service` moves it over
+   `/etc/network/interfaces` on the next boot, so the role deletes that
+   pending file;
 2. removes the network manager the image shipped with: purges
    `network-manager` (Raspberry Pi OS — its connection profiles, including
    Wi-Fi ones, are deleted; `raspi-config` does not depend on it and keeps

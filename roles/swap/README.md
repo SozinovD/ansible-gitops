@@ -1,6 +1,6 @@
 # swap
 
-Two-tier swap for low-RAM SBC boards: zram (compressed, in RAM) as the first
+Two-tier swap for low-RAM hosts: zram (compressed, in RAM) as the first
 tier and an 8 GiB swap file on the disk as the overflow tier, so the NVMe
 swap is only used once zram is full.
 

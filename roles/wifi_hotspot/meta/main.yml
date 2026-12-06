@@ -1,7 +1,7 @@
 ---
 galaxy_info:
   author: SozinovD
-  description: sbc-wifi-hotspot in docker with NetworkManager exclusion
+  description: Wi-Fi fallback hotspot with captive portal in docker with NetworkManager exclusion
   license: MIT
   min_ansible_version: "2.14"
   platforms:

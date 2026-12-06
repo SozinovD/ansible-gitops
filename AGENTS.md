@@ -62,8 +62,7 @@ Communication with the user: concise, in Russian.
   `ansible_pull_checkout` key in that file overrides the branch the device
   pulls (set_fact in the same pre_tasks, wins over `host_vars` and role
   defaults). Every other key of `roles.yml` becomes a top-level variable
-  unless `vars.yml` already defines it. Do not use the `sbc_` prefix in
-  variable, register or file names.
+  unless `vars.yml` already defines it.
 
 ## Adding a role: checklist
 

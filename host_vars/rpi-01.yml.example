@@ -38,7 +38,7 @@ extra_roles:
 #   long: "shutdown -h now"
 
 # wifi_hotspot_interface: mlan0
-# wifi_hotspot_ap_ssid: SBC-Hotspot
+# wifi_hotspot_ap_ssid: my-hotspot
 # wifi_hotspot_ap_passphrase: change-me
 
 # authelia_session_domain: example.com

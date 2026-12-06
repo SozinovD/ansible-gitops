@@ -17,7 +17,7 @@ extra_roles:
 # Variables for locally added roles can live here or in vars.yml; a variable
 # set in both files takes the value from vars.yml:
 # wifi_hotspot_interface: mlan0
-# wifi_hotspot_ap_ssid: SBC-Hotspot
+# wifi_hotspot_ap_ssid: my-hotspot
 
 # Roles from Ansible Galaxy or git repositories are declared the same way in
 # /etc/ansible-gitops/requirements.yml (see examples/requirements.yml.example)

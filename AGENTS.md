@@ -4,7 +4,8 @@ Guidelines for AI coding agents working in this repo.
 
 ## What this repo is
 
-Self-managed configuration for SBC boards (Raspberry Pi, Radxa) based on
+Self-managed configuration for Linux hosts (Debian, Ubuntu, Raspberry Pi OS,
+Armbian; amd64 or arm64) based on
 `ansible-pull`. Each device pulls this repo on a systemd timer and applies
 `local.yml` to itself: inventory is `<hostname>,`, per-device variables live in
 `host_vars/<hostname>.yml`. There is no control server and typically no live
@@ -61,8 +62,7 @@ Communication with the user: concise, in Russian.
   `ansible_pull_checkout` key in that file overrides the branch the device
   pulls (set_fact in the same pre_tasks, wins over `host_vars` and role
   defaults). Every other key of `roles.yml` becomes a top-level variable
-  unless `vars.yml` already defines it. Do not use the `sbc_` prefix in
-  variable, register or file names.
+  unless `vars.yml` already defines it.
 
 ## Adding a role: checklist
 
@@ -132,7 +132,7 @@ Note: with ansible-core ≥ 2.22 use `-i "localhost," -c local`;
 
 ## Testing limitations
 
-No live SBC hardware in the loop: no molecule tests. Functional checks are
+No live target hosts in the loop: no molecule tests. Functional checks are
 ad-hoc playbooks in a temp dir (see `local.yml` pre_tasks for the
 include_vars/set_fact merge test pattern) — prefer `-i "localhost," -c local`
 local-connection runs for anything that must actually execute.

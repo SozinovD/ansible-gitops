@@ -4,7 +4,8 @@
 installed on top of Raspberry Pi OS / Armbian Trixie (Debian 13, arm64) with
 the official `pve-no-subscription` repository — the Debian install procedure
 from the [Proxmox wiki](https://pve.proxmox.com/wiki/Install_Proxmox_VE_on_Debian_13_Trixie),
-adapted for single-board computers.
+adapted for arm64 hosts that boot through a device tree and vendor firmware
+instead of UEFI (Raspberry Pi, Radxa and other boards).
 
 ## What it does
 
@@ -15,7 +16,7 @@ adapted for single-board computers.
   repository `pve-no-subscription`, then `proxmox-ve`, `postfix` (preseeded
   as *Local only* or a relay host), `open-iscsi` and `chrony`; `os-prober`
   is removed.
-- Keeps the board kernel: SBCs boot through the device tree and vendor
+- Keeps the board kernel: such hosts boot through the device tree and vendor
   firmware (U-Boot, Raspberry Pi firmware), not UEFI/ACPI, so the Proxmox
   kernel is never booted. `proxmox-ve` hard-depends on
   `proxmox-default-kernel`, so that kernel is installed to `/boot` as a

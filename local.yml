@@ -1,5 +1,5 @@
 ---
-- name: Self-managed SBC configuration
+- name: Self-managed host configuration
   hosts: all
   become: true
   pre_tasks:

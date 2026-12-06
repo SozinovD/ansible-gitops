@@ -9,7 +9,7 @@
     content: |
       [keyfile]
       unmanaged-devices=interface-name:{{ wifi_hotspot_interface }}
-    dest: /etc/NetworkManager/conf.d/10-sbc-wifi-hotspot.conf
+    dest: /etc/NetworkManager/conf.d/10-wifi-hotspot.conf
     mode: "0644"
   when: wifi_hotspot_nm_conf_dir.stat.exists and wifi_hotspot_nm_conf_dir.stat.isdir
   notify: Restart NetworkManager
@@ -29,13 +29,13 @@
     state: directory
     mode: "0755"
 
-- name: Deploy sbc-wifi-hotspot compose file
+- name: Deploy wifi-hotspot compose file
   ansible.builtin.template:
     src: docker-compose.yml.j2
     dest: "{{ wifi_hotspot_compose_dir }}/docker-compose.yml"
     mode: "0644"
 
-- name: Deploy sbc-wifi-hotspot
+- name: Deploy wifi-hotspot
   ansible.builtin.command:
     cmd: docker compose --project-directory {{ wifi_hotspot_compose_dir }} up --detach --pull always --remove-orphans
   register: wifi_hotspot_up

@@ -1,6 +1,6 @@
 galaxy_info:
   author: SozinovD
-  description: Mitigate AIC8800 wifi freezes (watchdog, no P2P, bluetooth off) on SBC boards
+  description: Mitigate AIC8800 wifi freezes (watchdog, no P2P, bluetooth off)
   license: MIT
   min_ansible_version: "2.14"
   platforms:

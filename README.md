@@ -1,18 +1,22 @@
 # ansible-gitops
 
-Self-managed configuration for SBC (Raspberry Pi, Radxa) based on
-`ansible-pull`: each device pulls this repo on a schedule and applies
-`local.yml` to itself. No control server required.
+Self-managed configuration for Linux hosts (Debian, Ubuntu, Raspberry Pi OS,
+Armbian; amd64 or arm64) based on `ansible-pull`: each host pulls this repo
+on a schedule and applies `local.yml` to itself. No control server required.
 
 ## Supported targets
 
-Debian-based OS on ARM64: Raspberry Pi OS, Armbian / Radxa official images
-(Debian, Ubuntu).
+Any Debian-based Linux host on amd64 or arm64: Debian, Ubuntu, Raspberry Pi
+OS, Armbian / Radxa official images. Most roles are hardware-independent
+(packages, docker services); hardware-specific ones (`pisugar`,
+`radxa_i2c3`, `proxmox_arm`) are for the hardware and OS named in their
+README — check it before adding them to a host.
 
 ## First run
 
-1. Flash the OS image (rpi-imager / radxa etcher) and set the device hostname,
-   e.g. `rpi-01`. The hostname is the device identity used below.
+1. Install the OS on the host (on a Pi or a Radxa board flash the image with
+   rpi-imager / radxa etcher) and set its hostname, e.g. `rpi-01`. The
+   hostname is the host identity used below.
 2. If the repo is private: generate a **read-only** deploy key and put the
    private part on the device:
 
@@ -234,7 +238,7 @@ assigned to the commit, so artifact and tag always match. Push a manual tag
 | [`t3code`](roles/t3code/) | T3 Code server with coding agents on the host |
 | [`pisugar`](roles/pisugar/) | PiSugar battery hat, low battery shutdown |
 | [`radxa_i2c3`](roles/radxa_i2c3/) | i2c3 on Zero 3 header pins 3/5 (Armbian overlay) |
-| [`wifi_hotspot`](roles/wifi_hotspot/) | sbc-wifi-hotspot in docker |
+| [`wifi_hotspot`](roles/wifi_hotspot/) | Wi-Fi fallback hotspot with captive portal in docker |
 | [`wifi_stability`](roles/wifi_stability/) | watchdog + AIC8800 wifi freeze mitigations |
 | [`swap`](roles/swap/) | swap file on btrfs (NOCOW, own subvolume) + Armbian zram as the first tier |
 | [`cron`](roles/cron/) | generic cron jobs, schedule and command from device secrets |
@@ -267,7 +271,7 @@ roles/hermes_agent/             hermes agent in docker
 roles/t3code/                   T3 Code server and agents on the host (systemd user service)
 roles/pisugar/                  PiSugar battery hat, low battery shutdown
 roles/radxa_i2c3/               i2c3 overlay for the Zero 3 40-pin header
-roles/wifi_hotspot/             sbc-wifi-hotspot in docker
+roles/wifi_hotspot/             Wi-Fi fallback hotspot with captive portal in docker
 roles/wifi_stability/           watchdog + AIC8800 wifi freeze mitigations
 roles/swap/                     swap file on btrfs + Armbian zram swap
 roles/cron/                     generic cron jobs from device secrets

@@ -19,6 +19,10 @@ extra_roles:
 # wifi_hotspot_interface: mlan0
 # wifi_hotspot_ap_ssid: SBC-Hotspot
 
+# Roles from Ansible Galaxy or git repositories are declared the same way in
+# /etc/ansible-gitops/requirements.yml (see examples/requirements.yml.example)
+# and listed in extra_roles by name.
+
 # Branch of this repo that ansible-pull tracks (overrides host_vars and the
 # role default, main). Remove the line to return to main.
 # ansible_pull_checkout: my-feature-branch

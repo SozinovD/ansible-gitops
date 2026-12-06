@@ -69,10 +69,13 @@
         - item.key not in (hostvars[inventory_hostname] | list)
   roles:
     - role: ansible_pull
+    - role: external_roles
   tasks:
     - name: Find removal task files for roles to remove
       ansible.builtin.stat:
-        path: "{{ playbook_dir }}/roles/{{ item }}/tasks/remove.yml"
+        path: "{{ gitops_remove_candidates | select('exists') | first | default(gitops_remove_candidates | first) }}"
+      vars:
+        gitops_remove_candidates: "{{ [playbook_dir ~ '/roles/' ~ item ~ '/tasks/remove.yml', external_roles_dir ~ '/' ~ item ~ '/tasks/remove.yml'] }}"
       loop: "{{ remove_roles | default([]) }}"
       register: remove_role_files
     - name: Remove device-local roles

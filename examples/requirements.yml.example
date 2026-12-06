@@ -1,0 +1,12 @@
+---
+# Sample for requirements.yml (repo root) and /etc/ansible-gitops/requirements.yml
+# on the device (root-only, chmod 600), see README "External roles". Format of
+# ansible-galaxy; a role is applied by its name from extra_roles.
+
+roles:
+  - name: geerlingguy.pip
+    version: "2.1.0"
+
+  - name: my_role
+    src: https://github.com/me/my_role.git
+    version: v1.0.0

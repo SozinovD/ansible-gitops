@@ -41,6 +41,12 @@ Communication with the user: concise, in Russian.
   `/etc/ansible-gitops/vars.yml` (root-only 600), which `local.yml` loads via
   `include_vars` before applying roles — roles read them as ordinary vars.
   Keep `examples/vars.yml.example` in sync when a role adds a variable.
+- Roles from Ansible Galaxy or git repositories (external roles) are not
+  vendored into `roles/`: they are declared in `requirements.yml` format
+  (repo root or `/etc/ansible-gitops/requirements.yml` on the device) and
+  installed by `roles/external_roles` into the `roles_path` directory set in
+  the root `ansible.cfg`. Keep both paths in sync; a repo role with the same
+  name wins over the external one.
 - Local role list (`/etc/ansible-gitops/roles.yml`, optional on the device) is
   merged into `extra_roles` by a `set_fact` in `local.yml` pre_tasks:
   appended after the `host_vars` list, duplicates skipped, order preserved

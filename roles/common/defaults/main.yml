@@ -2,7 +2,7 @@
 common_packages:
   - vim
   - tmux
-  - htop
+  - btop
   - curl
   - wget
   - git

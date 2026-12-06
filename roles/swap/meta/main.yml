@@ -1,7 +1,7 @@
 ---
 galaxy_info:
   author: SozinovD
-  description: Swap file on btrfs with NOCOW plus Armbian zram swap tuned as the first tier
+  description: Swap file on btrfs, ext4, xfs, f2fs and other filesystems plus Armbian zram swap tuned as the first tier
   license: MIT
   min_ansible_version: "2.14"
   platforms:

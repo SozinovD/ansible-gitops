@@ -14,10 +14,6 @@ enter the password. Works on any Linux host with a Wi-Fi adapter.
   starting the container.
 - Known networks are stored in `wifi_hotspot_data_dir`
   (bind-mounted to `/data` in the container).
-- On hosts set up before the rename, stops and removes the former
-  `sbc-wifi-hotspot` compose project and NetworkManager drop-in; the former
-  data directory `/var/lib/sbc-wifi-hotspot` is left in place, known networks
-  are entered again through the captive portal.
 
 ## Variables
 

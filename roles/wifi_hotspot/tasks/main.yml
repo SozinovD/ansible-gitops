@@ -4,13 +4,6 @@
     path: /etc/NetworkManager/conf.d
   register: wifi_hotspot_nm_conf_dir
 
-- name: Remove former NetworkManager exclusion
-  ansible.builtin.file:
-    path: /etc/NetworkManager/conf.d/10-sbc-wifi-hotspot.conf
-    state: absent
-  when: wifi_hotspot_nm_conf_dir.stat.exists and wifi_hotspot_nm_conf_dir.stat.isdir
-  notify: Restart NetworkManager
-
 - name: Exclude wifi interface from NetworkManager
   ansible.builtin.copy:
     content: |
@@ -23,23 +16,6 @@
 
 - name: Apply NetworkManager changes before starting the hotspot
   ansible.builtin.meta: flush_handlers
-
-- name: Check former compose file
-  ansible.builtin.stat:
-    path: /opt/sbc-wifi-hotspot/docker-compose.yml
-  register: wifi_hotspot_former_compose_file
-
-- name: Stop and remove former containers
-  ansible.builtin.command:
-    cmd: docker compose --project-directory /opt/sbc-wifi-hotspot down --remove-orphans
-  register: wifi_hotspot_former_down
-  changed_when: (wifi_hotspot_former_down.stdout ~ wifi_hotspot_former_down.stderr) is search('Removed|Stopping|Stopped')
-  when: wifi_hotspot_former_compose_file.stat.exists
-
-- name: Remove former compose directory
-  ansible.builtin.file:
-    path: /opt/sbc-wifi-hotspot
-    state: absent
 
 - name: Create data directory
   ansible.builtin.file:

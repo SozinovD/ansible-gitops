@@ -4,3 +4,16 @@ swap_file_size: "8G"
 swap_file_priority: -2
 swap_file_fill_timeout: 3600
 swap_zram_algorithm: lz4
+swap_unsupported_filesystems:
+  - zfs
+  - bcachefs
+  - nilfs2
+  - tmpfs
+  - ramfs
+  - overlay
+  - squashfs
+  - fuseblk
+  - nfs
+  - cifs
+  - vfat
+  - exfat

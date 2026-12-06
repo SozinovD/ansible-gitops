@@ -97,8 +97,9 @@ extra_roles:
 # proxmox_arm_reboot: false            # keep running after the first install
 
 # swap: swap file on the disk as the overflow tier for zram (Armbian)
-# swap_file_size: 8G                   # created in /swap/swapfile, NOCOW on btrfs
+# swap_file_size: 8G                   # created in /swap/swapfile on btrfs, ext4, xfs, f2fs, ...
 # swap_file_priority: -2               # keep it below the zram priority (5)
+# swap_zram_algorithm: lz4             # zram compression type: lz4, zstd, lzo-rle, ...
 
 hermes_agent_env:
   HERMES_LOG_LEVEL: info

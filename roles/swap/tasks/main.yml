@@ -15,21 +15,21 @@
   changed_when: false
   check_mode: false
 
-- name: Check for a dedicated btrfs subvolume
-  ansible.builtin.command:
-    cmd: btrfs subvolume show {{ swap_file_path | dirname }}
-  register: swap_dir_subvolume
-  changed_when: false
-  failed_when: false
-  check_mode: false
-  when: swap_dir_fs.stdout == "btrfs"
+- name: Check the filesystem supports swap files
+  ansible.builtin.assert:
+    that: swap_dir_fs.stdout not in swap_unsupported_filesystems
+    fail_msg: "Swap files are not supported on {{ swap_dir_fs.stdout }}, see roles/swap/README.md"
 
-- name: Create a dedicated btrfs subvolume for the swap file
-  ansible.builtin.command:
-    cmd: btrfs subvolume create {{ swap_file_path | dirname }}
-  when:
-    - swap_dir_fs.stdout == "btrfs"
-    - swap_dir_subvolume.rc != 0
+- name: Prepare the swap directory for the filesystem
+  ansible.builtin.include_tasks: "{{ item }}"
+  loop: "{{ query('ansible.builtin.first_found', params) }}"
+  vars:
+    params:
+      paths:
+        - "{{ role_path }}/tasks"
+      files:
+        - "fs/{{ swap_dir_fs.stdout }}/prepare.yml"
+      skip: true
 
 - name: Create the swap directory
   ansible.builtin.file:
@@ -68,19 +68,15 @@
 - name: Create the swap file
   when: swap_file_recreate
   block:
-    - name: Create an empty swap file
-      ansible.builtin.command:
-        cmd: truncate -s 0 {{ swap_file_path }}
-
-    - name: Disable copy-on-write on the swap file
-      ansible.builtin.command:
-        cmd: chattr +C {{ swap_file_path }}
-      when: swap_dir_fs.stdout == "btrfs"
-
-    - name: Fill the swap file
-      ansible.builtin.command:
-        cmd: dd if=/dev/zero of={{ swap_file_path }} bs=1M count={{ (swap_file_size | human_to_bytes) // 1048576 }} status=none
-      async: "{{ swap_file_fill_timeout }}"
+    - name: Allocate the swap file for the filesystem
+      ansible.builtin.include_tasks: "{{ lookup('ansible.builtin.first_found', params) }}"
+      vars:
+        params:
+          paths:
+            - "{{ role_path }}/tasks"
+          files:
+            - "fs/{{ swap_dir_fs.stdout }}/create.yml"
+            - fs/generic/create.yml
 
     - name: Format the swap file
       ansible.builtin.command:

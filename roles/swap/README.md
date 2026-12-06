@@ -9,15 +9,25 @@ swap is only used once zram is full.
 - Swap file (`swap_file_path`, `swap_file_size`), enabled with
   `swap_file_priority` (default `-2`) and listed in `/etc/fstab` once.
   A negative priority is the kernel default and is not written to fstab.
-- On btrfs the file lives in a dedicated subvolume (the parent directory of
-  the file, `/swap` by default): a subvolume with an active swap file cannot
-  be snapshotted, so the file must not stay in the root subvolume that
-  snapper snapshots. The subvolume is created when the directory is not one
-  yet (the filesystem is detected on the closest existing parent directory:
-  `findmnt -T` of util-linux ≥ 2.38 exits with an error on a path that does
-  not exist). The file is created NOCOW (`truncate` → `chattr +C` → `dd` →
-  `chmod 600` → `mkswap`), as required for a swap file on btrfs.
-- Filling an 8 GiB file takes minutes on slow storage: the `dd` step runs
+- The filesystem of the swap directory is detected on the closest existing
+  parent directory (`findmnt -T` of util-linux ≥ 2.38 exits with an error on
+  a path that does not exist) and picks `tasks/fs/<fstype>/`; a filesystem
+  without its own directory falls back to `tasks/fs/generic/`:
+  - btrfs: the file lives in a dedicated subvolume (the parent directory of
+    the file, `/swap` by default): a subvolume with an active swap file cannot
+    be snapshotted, so the file must not stay in the root subvolume that
+    snapper snapshots. The subvolume is created when the directory is not one
+    yet. The file is created NOCOW (`truncate` → `chattr +C` → `dd`), as
+    required for a swap file on btrfs.
+  - everything else (ext4, xfs, f2fs, ...): `truncate` → `fallocate`, which
+    is instant. When the filesystem does not support `fallocate` the file is
+    filled with `dd` instead.
+- Filesystems without swap file support fail the role before anything is
+  written (`swap_unsupported_filesystems`): zfs (use a zvol instead),
+  bcachefs and nilfs2 cannot host a swap file, tmpfs and ramfs would swap to
+  RAM, overlay and squashfs are container and read-only filesystems, the
+  network and FAT ones do not implement it.
+- Filling the file with `dd` takes minutes on slow storage: the `dd` step runs
   with `async` (`swap_file_fill_timeout` seconds) so the run is not tied to
   the SSH session.
 - zram via Armbian `armbian-zram-config`: `ENABLED=true` and
@@ -48,7 +58,8 @@ directory; the zram settings stay.
 | `swap_file_size` | `8G` | swap file size, parsed by `human_to_bytes` (`8G`, `512M`, ...) |
 | `swap_file_priority` | `-2` | swap priority of the file, must be below the zram priority |
 | `swap_file_fill_timeout` | `3600` | `async` timeout for the `dd` fill, seconds |
-| `swap_zram_algorithm` | `lz4` | `SWAP_ALGORITHM` for `armbian-zram-config` |
+| `swap_zram_algorithm` | `lz4` | `SWAP_ALGORITHM` for `armbian-zram-config`: the zram compression type, one of the algorithms in `/sys/block/zram0/comp_algorithm` (`lz4`, `lz4hc`, `zstd`, `lzo-rle`, ...) |
+| `swap_unsupported_filesystems` | see `defaults/main.yml` | filesystems on which the role fails instead of creating a swap file |
 
 ## Dependencies
 

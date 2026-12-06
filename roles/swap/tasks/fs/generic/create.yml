@@ -1,0 +1,16 @@
+---
+- name: Create an empty swap file
+  ansible.builtin.command:
+    cmd: truncate -s 0 {{ swap_file_path }}
+
+- name: Preallocate the swap file
+  ansible.builtin.command:
+    cmd: fallocate -l {{ swap_file_size | human_to_bytes }} {{ swap_file_path }}
+  register: swap_file_fallocate
+  failed_when: false
+
+- name: Fill the swap file
+  ansible.builtin.command:
+    cmd: dd if=/dev/zero of={{ swap_file_path }} bs=1M count={{ (swap_file_size | human_to_bytes) // 1048576 }} status=none
+  async: "{{ swap_file_fill_timeout }}"
+  when: swap_file_fallocate.rc | default(1) != 0

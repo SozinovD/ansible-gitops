@@ -120,6 +120,52 @@ variable set in both files takes the value from `vars.yml`. Both files are
 outside the repo and survive ansible-pull runs untouched. A sample:
 [`examples/roles.yml.example`](examples/roles.yml.example).
 
+## External roles
+
+Roles from Ansible Galaxy or a git repository are declared in a
+requirements file (format of `ansible-galaxy`) and applied by name, like repo
+roles. Two files are read, both optional, missing files are skipped:
+
+- `requirements.yml` in the repo — for roles referenced from
+  `host_vars/<hostname>.yml`;
+- `/etc/ansible-gitops/requirements.yml` on the device (root-only,
+  `chmod 600`) — device-local roles without a commit, like
+  [Local roles](#local-roles).
+
+```yaml
+# requirements.yml
+roles:
+  - name: geerlingguy.pip
+    version: "2.1.0"
+  - name: my_role
+    src: https://github.com/me/my_role.git
+    version: v1.0.0
+```
+
+The `external_roles` role installs them with `ansible-galaxy role install`
+into `/var/lib/ansible-gitops/roles` (outside the checkout, which is reset on
+every run) before `extra_roles` are applied, and `ansible.cfg` adds that
+directory to `roles_path`. The install runs only when a requirements file
+changed since the last successful run, so a version bump in the file updates
+the roles on the next `ansible-pull`; an unchanged file costs nothing. Add
+the role to `extra_roles` (repo or `/etc/ansible-gitops/roles.yml`) by its
+name, its variables go to `host_vars`, `roles.yml` or `vars.yml`:
+
+```yaml
+# /etc/ansible-gitops/roles.yml
+extra_roles:
+  - geerlingguy.pip
+```
+
+A repo role with the same name wins over the external one. A role dropped
+from the requirements file stays on the disk, delete its directory from
+`/var/lib/ansible-gitops/roles` to free it; `remove_roles` works for external
+roles that ship `tasks/remove.yml`. Git sources are cloned as root: for SSH
+URLs root needs access (the `GIT_SSH_COMMAND` of the pull service applies),
+for private HTTPS repositories put the token in the URL and keep the
+requirements file root-only. A sample:
+[`examples/requirements.yml.example`](examples/requirements.yml.example).
+
 ## Pull branch
 
 The branch `ansible-pull` tracks is `ansible_pull_checkout` (`main` by
@@ -173,6 +219,7 @@ assigned to the commit, so artifact and tag always match. Push a manual tag
 | Role | Purpose |
 | --- | --- |
 | [`ansible_pull`](roles/ansible_pull/) | ansible + systemd timer for self-updates |
+| [`external_roles`](roles/external_roles/) | roles from Ansible Galaxy and git repositories, installed outside the checkout |
 | [`common`](roles/common/) | base packages, shell aliases, editor, fail2ban |
 | [`docker`](roles/docker/) | Docker Engine + compose plugin, `daemon.json` |
 | [`docker_arm_rebuild_local`](roles/docker_arm_rebuild_local/) | local Docker Hub mirror with arm64 rebuilds of amd64-only images |
@@ -199,10 +246,13 @@ Details, variables and dependencies are documented in each role's `README.md`.
 
 ```
 local.yml                       entry playbook for ansible-pull
+ansible.cfg                     roles_path with the directory of external roles
+requirements.yml                external roles for host_vars (optional, not in the repo by default)
 bootstrap.sh                    initial setup
-examples/                       sample /etc/ansible-gitops/vars.yml and roles.yml
+examples/                       sample /etc/ansible-gitops/vars.yml, roles.yml and requirements.yml
 host_vars/<hostname>.yml        per-device variables and list of roles
 roles/ansible_pull/             installs ansible, service, and the update timer
+roles/external_roles/           installs roles from Ansible Galaxy and git repositories
 roles/common/                   base packages, shell aliases, editor, fail2ban
 roles/docker/                   Docker Engine + compose plugin
 roles/docker_arm_rebuild_local/ local registry mirror with arm64 rebuilds of amd64-only images

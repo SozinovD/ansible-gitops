@@ -42,6 +42,10 @@ Defaults in [defaults/main.yml](defaults/main.yml):
 `ansible_pull_checkout` can also be pinned per device without a commit, in
 `/etc/ansible-gitops/roles.yml` — see root README "Pull branch".
 
+The service runs `ansible-playbook` from the checkout directory, so the
+root `ansible.cfg` of the repo applies to the run (`roles_path` with the
+directory of external roles, see root README "External roles").
+
 ## Dependencies
 
 None.

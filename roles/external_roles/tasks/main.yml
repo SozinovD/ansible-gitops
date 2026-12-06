@@ -1,0 +1,40 @@
+---
+- name: Create the external roles directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ external_roles_dir }}"
+    - "{{ external_roles_state_dir }}"
+
+- name: Install external roles
+  when: external_roles_requirements | select('exists') | list | length > 0
+  block:
+    - name: Remember the applied requirements files
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ external_roles_state_dir }}/{{ item | hash('sha1') }}"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0600"
+      loop: "{{ external_roles_requirements | select('exists') | list }}"
+      register: external_roles_applied
+    - name: Install roles from new or changed requirements files
+      ansible.builtin.command:
+        cmd: ansible-galaxy role install --role-file {{ item.item }} --roles-path {{ external_roles_dir }} --force
+      loop: "{{ external_roles_applied.results | selectattr('changed') | list }}"
+      loop_control:
+        label: "{{ item.item }}"
+      changed_when: true
+  rescue:
+    - name: Forget the applied requirements files
+      ansible.builtin.file:
+        path: "{{ external_roles_state_dir }}"
+        state: absent
+    - name: Report the failed external roles install
+      ansible.builtin.fail:
+        msg: "ansible-galaxy failed, the requirements state is reset to retry on the next run"

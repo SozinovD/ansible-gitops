@@ -104,4 +104,13 @@
     enabled: true
     state: "{{ 'started' if pikvm_otg_udc.files | length > 0 else 'stopped' }}"
     daemon_reload: true
+  register: pikvm_otg_enabled
   when: pikvm_otg_unit_present.stat.exists
+
+- name: Restart kvmd after the OTG gadget was rebuilt
+  ansible.builtin.systemd_service:
+    name: kvmd.service
+    state: restarted
+  when:
+    - pikvm_otg_enabled is changed
+    - pikvm_kvmd_unit_before.stat.exists

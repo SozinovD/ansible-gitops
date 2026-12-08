@@ -24,6 +24,17 @@
     - kvmd-pst.service
     - kvmd-nginx.service
 
+- name: Unmount the PST directory
+  ansible.builtin.shell:
+    cmd: mountpoint -q "{{ pikvm_pst_dir }}" && umount "{{ pikvm_pst_dir }}" || true
+  changed_when: false
+
+- name: Remove the PST directory from fstab
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: "^{{ pikvm_pst_dir }}\\s"
+    state: absent
+
 - name: Remove the kvmd console scripts
   ansible.builtin.file:
     path: "/usr/bin/{{ item }}"

@@ -91,7 +91,7 @@
     - path: /var/lib/kvmd/msd
       owner: "{{ pikvm_user }}"
       group: "{{ pikvm_user }}"
-    - path: /var/lib/kvmd/pst
+    - path: "{{ pikvm_pst_dir }}"
       owner: "{{ pikvm_pst_user }}"
       group: "{{ pikvm_pst_user }}"
       mode: "1775"
@@ -111,6 +111,20 @@
   ansible.builtin.command:
     cmd: systemd-tmpfiles --create /etc/tmpfiles.d/kvmd.conf
   when: pikvm_tmpfiles is changed
+  changed_when: false
+
+- name: Register the PST directory in fstab
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: "^{{ pikvm_pst_dir }}\\s"
+    line: "{{ pikvm_pst_dir }} {{ pikvm_pst_dir }} none bind,{{ pikvm_pst_fstab_options }} 0 0"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Mount the PST directory
+  ansible.builtin.shell:
+    cmd: mountpoint -q "{{ pikvm_pst_dir }}" || mount "{{ pikvm_pst_dir }}"
   changed_when: false
 
 - name: Install the kvmd udev rules

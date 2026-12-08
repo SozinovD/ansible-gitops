@@ -15,7 +15,8 @@ full ISP crop and the full mainpath crop, 1920x1080 max).
   libgpiod, libldap, libpam, ...).
 - Builds ustreamer `v6.47` (`pikvm_ustreamer_version`) from the release
   tarball (sha256 checked) with GPIO and systemd support into
-  `/usr/bin/ustreamer`.
+  `/usr/bin/ustreamer`; its Python client module (kvmd imports
+  `ustreamer`) is built from the same tree into the kvmd venv.
 - Installs kvmd `v4.136` (`pikvm_kvmd_version`) into a venv in
   `/opt/pikvm/venv` (pip, all Python dependencies from PyPI: Debian trixie
   ships no `python3-luma-core`/`luma-oled`/`pyusb`), installs the data
@@ -45,7 +46,10 @@ full ISP crop and the full mainpath crop, 1920x1080 max).
   for manual overrides and is kept (installed once from the kvmd defaults).
 - Services: `kvmd-pst.service`, `kvmd.service`, `kvmd-nginx.service`
   (enabled and started; when no USB device controller exists yet, kvmd is
-  enabled but waits for the reboot, see HID).
+  enabled but waits for the reboot, see HID). `kvmd-pst` only starts with
+  an `X-kvmd.pst-*` entry in `/etc/fstab` (a separate partition on the
+  PiKVM OS), so the role registers `pikvm_pst_dir` there as a bind mount
+  of itself and mounts it.
 - HID / mass storage (`pikvm_hid_enabled`, `pikvm_msd_enabled`, both
   `false` by default): adds the `rk3568-dwc3-peripheral` overlay to
   `overlays=` (space separated list, other entries kept), loads
@@ -166,6 +170,8 @@ is kept.
 | `pikvm_user_groups` | `video`, `uucp`, `systemd-journal` | groups of the main daemon user |
 | `pikvm_nginx_user` | `kvmd-nginx` | nginx worker user |
 | `pikvm_pst_user` | `kvmd-pst` | persistent storage user |
+| `pikvm_pst_dir` | `/var/lib/kvmd/pst` | persistent storage directory, bind mounted in `/etc/fstab` |
+| `pikvm_pst_fstab_options` | `X-kvmd.pst-user=…,X-kvmd.pst-group=…` | fstab options that mark the entry for `kvmd-pst` |
 | `pikvm_packages` | build and runtime packages | apt packages |
 | `pikvm_kvmd_pip_packages` | kvmd dependencies | pip packages installed into the venv |
 | `pikvm_kvmd_console_scripts` | `kvmd`, `kvmd-pst`, ... | venv entry points linked into `/usr/bin` |

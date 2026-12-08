@@ -132,7 +132,13 @@ is kept.
   Mac -> dock -> HDMI path, not to the bridge. The stream JPEG keeps the
   limited-range values as they are (decoded white 235, black 16; ustreamer
   has no range option), only the contrast of the Web UI picture is
-  slightly reduced, the chroma stays neutral.
+  slightly reduced, the chroma stays neutral. This is a known ustreamer
+  limitation (limited-range YUV written into a full-range JPEG container);
+  the role applies no software range or colour correction on purpose. The
+  streamer drops identical frames (`pikvm_streamer_drop_same_frames`, 30),
+  so a static picture is delivered at about one frame per second while
+  `captured_fps` stays at 30; with moving content the stream runs at the
+  capture rate (29.6 fps measured over 593 frames, 8 single-frame gaps).
 - kvmd polls `/usr/bin/vcgencmd get_throttled` every 5 s for its health
   info; the board has no vcgencmd, so the journal gets one
   `kvmd.apps.kvmd.info.health` traceback per poll (harmless, kvmd just

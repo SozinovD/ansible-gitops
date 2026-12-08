@@ -198,3 +198,19 @@
       state: "{{ 'started' if pikvm_otg_udc.files | length > 0 else 'stopped' }}"
     - name: kvmd-nginx.service
       state: started
+
+- name: Apply the pending kvmd changes before checking it
+  ansible.builtin.meta: flush_handlers
+
+- name: Verify that kvmd stays running
+  ansible.builtin.shell: |
+    pid=$(systemctl show kvmd --property=MainPID --value)
+    sleep 5
+    test "$pid" != 0 && test "$pid" = "$(systemctl show kvmd --property=MainPID --value)" || {
+        echo "kvmd is not staying up, check journalctl -u kvmd" >&2
+        exit 1
+    }
+  changed_when: false
+  when:
+    - pikvm_otg_udc.files | length > 0
+    - not ansible_check_mode

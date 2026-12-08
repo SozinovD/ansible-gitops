@@ -49,4 +49,5 @@
     state: restarted
   when:
     - pikvm_kvmd_unit_before.stat.exists | default(false)
+    - pikvm_otg_unit_present.stat.exists | default(false)
     - pikvm_otg_udc.files | default([]) | length > 0

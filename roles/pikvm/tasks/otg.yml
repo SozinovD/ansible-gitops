@@ -69,8 +69,15 @@
     - Reload systemd manager for PiKVM
     - Restart kvmd-otg
 
+- name: Check the kvmd OTG unit
+  ansible.builtin.stat:
+    path: /etc/systemd/system/kvmd-otg.service
+  register: pikvm_otg_unit_present
+
 - name: Enable the kvmd OTG service
   ansible.builtin.systemd_service:
     name: kvmd-otg.service
     enabled: true
     state: "{{ 'started' if pikvm_otg_udc.files | length > 0 else 'stopped' }}"
+    daemon_reload: true
+  when: pikvm_otg_unit_present.stat.exists

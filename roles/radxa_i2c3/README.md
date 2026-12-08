@@ -24,7 +24,10 @@ such conflict.
 - Detects Radxa Zero 3 on Armbian by the `fdtfile` entry in
   `/boot/armbianEnv.txt`; silently skips other boards.
 - Verifies the overlay file exists in `/boot/dtb/rockchip/overlay/`.
-- Appends the overlay to the `overlays=` line (other entries are preserved).
+- Rewrites the `overlays=` line as a space separated list: the overlay is
+  added, other entries (space or comma separated) are preserved as is, so
+  the line stays compatible with `csi_hdmi_in`, which manages the same
+  line.
 - Reboots the device once when the line changes
   (disable with `radxa_i2c3_reboot: false`).
 

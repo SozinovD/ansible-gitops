@@ -85,9 +85,11 @@
   register: pikvm_otg_unit_present
 
 - name: Check the kvmd OTG service
-  ansible.builtin.systemd_service_info:
-    name: kvmd-otg.service
+  ansible.builtin.command:
+    cmd: systemctl is-active kvmd-otg.service
   register: pikvm_otg_service
+  changed_when: false
+  failed_when: false
   check_mode: false
   when: pikvm_otg_unit_present.stat.exists
 
@@ -96,7 +98,7 @@
   when:
     - pikvm_otg_unit_present.stat.exists
     - pikvm_otg_udc.files | length > 0
-    - pikvm_otg_service.status.ActiveState != 'active'
+    - pikvm_otg_service.stdout != 'active'
 
 - name: Enable the kvmd OTG service
   ansible.builtin.systemd_service:

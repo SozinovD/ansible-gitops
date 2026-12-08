@@ -14,6 +14,7 @@
 
 - name: Detect Radxa Zero 3 on the vendor kernel
   ansible.builtin.set_fact:
+    csi_hdmi_in_fdtfile_value: "{{ csi_hdmi_in_current_fdtfile.stdout | default('') | regex_replace('^fdtfile=', '') | trim }}"
     csi_hdmi_in_supported: "{{ csi_hdmi_in_env.stat.exists and (csi_hdmi_in_current_fdtfile.stdout | default('')) is search(csi_hdmi_in_fdtfile) and ansible_kernel is search(csi_hdmi_in_kernel_pattern) }}"
 
 - name: Skip on unsupported boards
@@ -98,9 +99,16 @@
       ansible.builtin.stat:
         path: "{{ item }}"
       loop:
-        - "/boot/dtb/{{ csi_hdmi_in_fdtfile }}"
-        - "/boot/dtb/{{ ansible_kernel }}/{{ csi_hdmi_in_fdtfile }}"
+        - "/boot/dtb/{{ csi_hdmi_in_fdtfile_value }}"
+        - "/boot/dtb/{{ ansible_kernel }}/{{ csi_hdmi_in_fdtfile_value }}"
       register: csi_hdmi_in_base_dtb
+
+    - name: Refuse without the base device tree
+      ansible.builtin.fail:
+        msg: >-
+          The base device tree {{ csi_hdmi_in_fdtfile_value }} is neither in /boot/dtb
+          nor in /boot/dtb/{{ ansible_kernel }}, the overlay cannot be verified
+      when: csi_hdmi_in_base_dtb.results | selectattr('stat.exists') | list | length == 0
 
     - name: Select the base device tree
       ansible.builtin.set_fact:

@@ -98,14 +98,20 @@ cast; a source that ignores the chromaticity never did. The software
 `--fix` colour "plaster" is gone from `nv12topng.py`: it was measured on
 the orange frames and would tint a correct one.
 
-Residual: white keeps a slight warm cast (U ~120 instead of 128, blue
-~7 % low) that was also present in the neutral 1080p60 captures, so it is
-not EDID-related (dock/bridge path) and is not corrected in software.
+Residual (closed): white kept a slight warm cast (U ~120 instead of 128,
+blue ~7 % low) with the Mac source on its dock; the same board with a
+direct HDMI source (NanoPi M4V2, 1080p30, no dock) captures white as
+(235,128,128) and black as (16,128,128) against an X screenshot of the
+source, U/V bias 0.0 over the grey axis, so the cast came from the
+dock/HDMI path of that source, not from the bridge or the ISP. Nothing
+is corrected in software.
 
 ## Known limitations
 
 - 2-lane bridge: up to 1080p30 / 720p60, no 1080p60.
-- Slight warm cast on white, not EDID-related, see "Colour" above.
+- No colour cast with a direct HDMI source (measured against the source
+  screenshot); sources behind a dock showed a warm cast, see "Colour"
+  above.
 - Do not poke FIFOCTL/CONFCTL of the chip by hand after the driver init:
   leftover writes caused "tiled" frames until the next reboot.
 - The board is on Wi-Fi: a bad overlay means serial console only, hence

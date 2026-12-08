@@ -89,8 +89,17 @@ is kept.
   working as a host. With the `radxa_i2c3` role (`rk3568-i2c3-m0`)
   fusb302 loses its bus, so role detection stops working and the port
   stays in whatever mode it booted in; the overlay makes the role
-  explicit, but the port can no longer be used as a USB host. Not tested
-  on hardware.
+  explicit, but the port can no longer be used as a USB host. Tested on
+  a Zero 3W (Armbian, kernel 6.1.172-vendor-rk35xx) against a NanoPi M4V2
+  host on USB-C 1 (the same cable powers the board, USB-C 2 carries the
+  USB 3.0 Ethernet adapter): after the reboot the gadget enumerates as
+  `1d6b:0104` at high-speed, the NanoPi binds `usbhid`/`hid-generic`
+  (keyboard, absolute and relative mouse), `/sys/class/udc/fcc00000.usb/state`
+  is `configured` and the Web UI reports HID online; keys, absolute and
+  relative mouse moves sent through `/api/hid/events/*` arrive in `evtest`
+  on the host. The typec sysfs (`/sys/class/typec/port0/data_role`)
+  keeps reporting `host [device]` with the overlay: the state of the UDC
+  is the reliable indicator, not the port.
 - USB-C 1 is the only power input of the Zero 3W (Radxa docs; USB-C 2
   does not power the board). With HID the board hangs off the USB port of
   the controlled computer: the gadget declares `MaxPower 250` (250 mA),
@@ -113,8 +122,19 @@ is kept.
 - 2-lane bridge: up to 1080p30 / 720p60 (`desired_fps` default 30, the
   EDID from `csi_hdmi_in` offers 1080p30).
 - Colours: the EDID from `csi_hdmi_in` carries sRGB chromaticity, so the
-  former orange cast is gone (see "Colour" in its README); a slight warm
-  cast on white remains (dock/bridge path), nothing in this role corrects it.
+  former orange cast is gone (see "Colour" in its README). With a direct
+  HDMI source (no dock) the raw NV12 capture is neutral against an X
+  screenshot of the source: white 255 comes as (235,128,128), black as
+  (16,128,128), U/V bias 0.0 over the grey axis, RGB bias within 3; the
+  warm cast (R:G:B about 1:0.93:0.85) seen earlier belonged to the
+  Mac -> dock -> HDMI path, not to the bridge. The stream JPEG keeps the
+  limited-range values as they are (decoded white 235, black 16; ustreamer
+  has no range option), only the contrast of the Web UI picture is
+  slightly reduced, the chroma stays neutral.
+- kvmd polls `/usr/bin/vcgencmd get_throttled` every 5 s for its health
+  info; the board has no vcgencmd, so the journal gets one
+  `kvmd.apps.kvmd.info.health` traceback per poll (harmless, kvmd just
+  gets no throttling flags for the info panel).
 - kvmd v4.136 needs Python 3.13 (Debian trixie / Armbian based on it);
   on bookworm / noble with an older Python pick a matching kvmd version
   with `pikvm_kvmd_version`/`pikvm_kvmd_checksum` or expect pip failures.
@@ -130,9 +150,11 @@ is kept.
 - The platform is reported to the Web UI as `v2`/`radxa-zero3`
   (`pikvm_platform_model`, `pikvm_platform_board`): a custom combination,
   the UI uses it for the info panel only.
-- Everything here is validated statically only; the first run on the board
-  has to be checked with `systemctl status kvmd kvmd-nginx kvmd-otg` and
-  `journalctl -u kvmd -f`.
+- Validated on one board (Radxa Zero 3W + TC358743, NanoPi M4V2 as the
+  HDMI source and USB host) for the stream, HID and colours; everything
+  else (MSD, other sources, other hosts) is validated statically only,
+  check the first run with `systemctl status kvmd kvmd-nginx kvmd-otg`
+  and `journalctl -u kvmd -f`.
 
 ## Variables
 

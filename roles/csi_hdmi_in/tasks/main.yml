@@ -10,6 +10,7 @@
   register: csi_hdmi_in_current_fdtfile
   changed_when: false
   failed_when: false
+  check_mode: false
   when: csi_hdmi_in_env.stat.exists
 
 - name: Detect Radxa Zero 3 on the vendor kernel
@@ -115,16 +116,15 @@
         csi_hdmi_in_base_dtb_path: "{{ csi_hdmi_in_base_dtb.results | selectattr('stat.exists') | map(attribute='item') | first }}"
 
     - name: Test the overlay against the base device tree
-      ansible.builtin.command:
-        cmd: fdtoverlay -i {{ csi_hdmi_in_base_dtb_path }} -o /tmp/csi_hdmi_in-merged.dtb {{ csi_hdmi_in_install_dir }}/{{ csi_hdmi_in_overlay }}.dtbo
+      ansible.builtin.shell:
+        cmd: |
+          fdtoverlay -i {{ csi_hdmi_in_base_dtb_path }} -o /tmp/csi_hdmi_in-merged.dtb {{ csi_hdmi_in_install_dir }}/{{ csi_hdmi_in_overlay }}.dtbo
+          rc=$?
+          rm -f /tmp/csi_hdmi_in-merged.dtb
+          exit $rc
       register: csi_hdmi_in_overlay_test
       changed_when: false
       failed_when: false
-
-    - name: Remove the merged test device tree
-      ansible.builtin.file:
-        path: /tmp/csi_hdmi_in-merged.dtb
-        state: absent
 
     - name: Refuse an overlay that does not apply
       ansible.builtin.fail:
@@ -150,6 +150,7 @@
       register: csi_hdmi_in_current_overlays
       changed_when: false
       failed_when: false
+      check_mode: false
 
     - name: Read current extraargs
       ansible.builtin.command:
@@ -157,6 +158,7 @@
       register: csi_hdmi_in_current_extraargs
       changed_when: false
       failed_when: false
+      check_mode: false
 
     - name: Compute the boot configuration
       ansible.builtin.set_fact:
@@ -228,6 +230,7 @@
         cmd: python3 make_edid.py edid.bin.new {{ csi_hdmi_in_edid_vics }}
         chdir: "{{ csi_hdmi_in_install_dir }}"
       changed_when: false
+      check_mode: false
 
     - name: Install the sink EDID
       ansible.builtin.copy:
@@ -254,6 +257,7 @@
       ansible.builtin.file:
         path: "{{ csi_hdmi_in_install_dir }}/edid.bin.new"
         state: absent
+      check_mode: false
 
     - name: Deploy the EDID setup script
       ansible.builtin.template:

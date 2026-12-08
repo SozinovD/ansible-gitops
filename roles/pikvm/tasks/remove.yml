@@ -29,6 +29,17 @@
     cmd: mountpoint -q "{{ pikvm_pst_dir }}" && umount "{{ pikvm_pst_dir }}" || true
   changed_when: false
 
+- name: Unmount the MSD directory
+  ansible.builtin.shell:
+    cmd: mountpoint -q "{{ pikvm_msd_dir }}" && umount "{{ pikvm_msd_dir }}" || true
+  changed_when: false
+
+- name: Remove the MSD directory from fstab
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: "^{{ pikvm_msd_dir }}\\s"
+    state: absent
+
 - name: Remove the PST directory from fstab
   ansible.builtin.lineinfile:
     path: /etc/fstab

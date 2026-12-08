@@ -89,7 +89,7 @@
     - path: /usr/lib/kvmd
     - path: /usr/share/kvmd
     - path: /var/lib/kvmd
-    - path: /var/lib/kvmd/msd
+    - path: "{{ pikvm_msd_dir }}"
       owner: "{{ pikvm_user }}"
       group: "{{ pikvm_user }}"
     - path: "{{ pikvm_pst_dir }}"
@@ -131,6 +131,38 @@
     cmd: mountpoint -q "{{ pikvm_pst_dir }}" || mount "{{ pikvm_pst_dir }}"
   changed_when: false
 
+- name: Register the MSD directory in fstab
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: "^{{ pikvm_msd_dir }}\\s"
+    line: "{{ pikvm_msd_dir }} {{ pikvm_msd_dir }} none bind,{{ pikvm_msd_fstab_options }} 0 0"
+    owner: root
+    group: root
+    mode: "0644"
+  when: pikvm_msd_enabled | bool
+
+- name: Mount the MSD directory
+  ansible.builtin.shell:
+    cmd: mountpoint -q "{{ pikvm_msd_dir }}" || mount "{{ pikvm_msd_dir }}"
+  when: pikvm_msd_enabled | bool
+  changed_when: false
+
+- name: Remove the MSD directory from fstab
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: "^{{ pikvm_msd_dir }}\\s"
+    state: absent
+    owner: root
+    group: root
+    mode: "0644"
+  when: not pikvm_msd_enabled | bool
+
+- name: Unmount the MSD directory
+  ansible.builtin.shell:
+    cmd: mountpoint -q "{{ pikvm_msd_dir }}" && umount "{{ pikvm_msd_dir }}" || true
+  when: not pikvm_msd_enabled | bool
+  changed_when: false
+
 - name: Install the kvmd udev rules
   ansible.builtin.template:
     src: 99-kvmd.rules.j2
@@ -145,14 +177,10 @@
   when: pikvm_udev_rules is changed
   changed_when: false
 
-- name: Install the kvmd sudoers
-  ansible.builtin.template:
-    src: 99_kvmd.j2
-    dest: /etc/sudoers.d/99_kvmd
-    owner: root
-    group: root
-    mode: "0440"
-    validate: visudo -cf %s
+- name: Remove the kvmd sudoers
+  ansible.builtin.file:
+    path: /etc/sudoers.d/99_kvmd
+    state: absent
 
 - name: Install the streamer scripts
   ansible.builtin.template:

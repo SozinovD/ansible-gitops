@@ -23,6 +23,15 @@
     - pikvm_reboot | bool
     - ansible_connection | default('ssh') == 'local'
 
+- name: Restart kvmd-otg
+  ansible.builtin.systemd_service:
+    name: kvmd-otg.service
+    state: restarted
+  when:
+    - pikvm_kvmd_unit_before.stat.exists | default(false)
+    - pikvm_otg_unit_present.stat.exists | default(false)
+    - pikvm_otg_udc.files | default([]) | length > 0
+
 - name: Restart kvmd
   ansible.builtin.systemd_service:
     name: kvmd.service
@@ -43,11 +52,3 @@
     state: restarted
   when: pikvm_kvmd_unit_before.stat.exists | default(false)
 
-- name: Restart kvmd-otg
-  ansible.builtin.systemd_service:
-    name: kvmd-otg.service
-    state: restarted
-  when:
-    - pikvm_kvmd_unit_before.stat.exists | default(false)
-    - pikvm_otg_unit_present.stat.exists | default(false)
-    - pikvm_otg_udc.files | default([]) | length > 0

@@ -130,6 +130,7 @@
     group: root
     mode: "0644"
   notify:
+    - Restart kvmd-otg
     - Restart kvmd
     - Restart kvmd-nginx
 

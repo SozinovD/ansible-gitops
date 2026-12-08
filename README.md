@@ -238,6 +238,8 @@ assigned to the commit, so artifact and tag always match. Push a manual tag
 | [`t3code`](roles/t3code/) | T3 Code server with coding agents on the host |
 | [`pisugar`](roles/pisugar/) | PiSugar battery hat, low battery shutdown |
 | [`radxa_i2c3`](roles/radxa_i2c3/) | i2c3 on Zero 3 header pins 3/5 (Armbian overlay) |
+| [`csi_hdmi_in`](roles/csi_hdmi_in/) | TC358743 HDMI-in CSI adapter on Radxa Zero 3 (Armbian vendor kernel): overlay, patched module, EDID, capture helpers |
+| [`pikvm`](roles/pikvm/) | PiKVM (ustreamer + kvmd + Web UI) on the Radxa Zero 3 HDMI-in pipeline, optional USB OTG HID |
 | [`wifi_hotspot`](roles/wifi_hotspot/) | Wi-Fi fallback hotspot with captive portal in docker |
 | [`wifi_stability`](roles/wifi_stability/) | watchdog + AIC8800 wifi freeze mitigations |
 | [`swap`](roles/swap/) | swap file on btrfs, ext4, xfs, f2fs, ... (NOCOW and own subvolume on btrfs) + Armbian zram as the first tier |
@@ -271,6 +273,8 @@ roles/hermes_agent/             hermes agent in docker
 roles/t3code/                   T3 Code server and agents on the host (systemd user service)
 roles/pisugar/                  PiSugar battery hat, low battery shutdown
 roles/radxa_i2c3/               i2c3 overlay for the Zero 3 40-pin header
+roles/csi_hdmi_in/              TC358743 HDMI-in adapter fix for Radxa Zero 3 (overlay, patched module, EDID)
+roles/pikvm/                    PiKVM (ustreamer + kvmd + Web UI) on the Zero 3 HDMI-in pipeline
 roles/wifi_hotspot/             Wi-Fi fallback hotspot with captive portal in docker
 roles/wifi_stability/           watchdog + AIC8800 wifi freeze mitigations
 roles/swap/                     swap file on any common Linux filesystem + Armbian zram swap

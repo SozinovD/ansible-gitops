@@ -51,7 +51,14 @@ the full story:
   and installs `hdmi-in.service` that loads it into the bridge at boot
   (`hdmi-in-setup.sh`). With the default VICs the generated EDID is
   byte-identical to the one verified on the board (256 bytes, md5
-  `d09cac61857e7548a51b5567b33dd1c5`).
+  `d09cac61857e7548a51b5567b33dd1c5`). The service is ordered after
+  `systemd-modules-load.service`, not after `multi-user.target`: a unit
+  wanted by `multi-user.target` but ordered after it forms an ordering
+  cycle with any service that `multi-user.target` waits for and that is
+  ordered after `hdmi-in.service` (`pikvm` does this for `kvmd`), and
+  systemd then drops the `hdmi-in.service` start job. The script waits
+  up to 30 seconds for the deferred probe of the bridge to register
+  the subdev.
 - Installs the kit capture helpers in `/opt/csi_hdmi-in/`:
   `hdmi-in-capture.sh [count] [prefix] [--no-convert]` configures the
   rkisp pipeline for the detected HDMI mode (DV timings, UYVY8_2X8 formats,

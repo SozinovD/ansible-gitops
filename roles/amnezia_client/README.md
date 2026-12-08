@@ -49,7 +49,7 @@ it in `/etc/ansible-gitops/vars.yml` (see repo "Variables and secrets"):
 ```yaml
 amnezia_client_config: |
   [Interface]
-  Address = 10.13.13.2/32
+  Address = 10.8.0.2/32
   PrivateKey = ...
   [Peer]
   PublicKey = ...

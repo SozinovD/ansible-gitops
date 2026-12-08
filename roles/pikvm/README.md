@@ -52,8 +52,10 @@ full ISP crop and the full mainpath crop, 1920x1080 max).
   `libcomposite`, `usb_f_hid`, `usb_f_mass_storage` at boot, installs and
   enables `kvmd-otg.service` (the composite gadget), adds the
   `/dev/kvmd-hid-*` udev symlinks, reboots once when the overlay line
-  changed (`pikvm_reboot: false` to reboot yourself). When both are
-  disabled the role removes the gadget: stops and deletes `kvmd-otg.service`,
+  changed (`pikvm_reboot: false` to reboot yourself; under ansible-pull
+  the reboot is scheduled with `shutdown -r +1`, see `csi_hdmi_in`). When
+  both are disabled the role removes the gadget: stops and deletes
+  `kvmd-otg.service`,
   removes `/etc/modules-load.d/kvmd.conf` and the overlay from `overlays=`
   (a reboot follows when the line changes).
 

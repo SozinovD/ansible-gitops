@@ -65,7 +65,10 @@ the full story:
 
 The role reboots the host once when the boot config changes
 (`csi_hdmi_in_reboot: false` to reboot yourself; the failsafe stays armed
-for that reboot).
+for that reboot). `ansible.builtin.reboot` refuses a local connection, so
+under ansible-pull (`-c local`) the role schedules `shutdown -r +1`
+instead and the run finishes before the board goes down; over SSH it
+waits for the host to come back.
 
 ## Colour
 

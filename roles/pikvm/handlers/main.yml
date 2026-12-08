@@ -24,9 +24,7 @@
     - ansible_connection | default('ssh') == 'local'
 
 - name: Restart kvmd-otg
-  ansible.builtin.systemd_service:
-    name: kvmd-otg.service
-    state: restarted
+  ansible.builtin.include_tasks: otg-restart.yml
   when:
     - pikvm_kvmd_unit_before.stat.exists | default(false)
     - pikvm_otg_unit_present.stat.exists | default(false)

@@ -6,6 +6,9 @@
     enabled: false
   failed_when: false
 
+- name: Remove a leftover OTG gadget
+  ansible.builtin.include_tasks: otg-cleanup.yml
+
 - name: Remove the kvmd OTG unit
   ansible.builtin.file:
     path: /etc/systemd/system/kvmd-otg.service

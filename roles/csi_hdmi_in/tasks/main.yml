@@ -1,0 +1,378 @@
+---
+- name: Check for Armbian environment file
+  ansible.builtin.stat:
+    path: "{{ csi_hdmi_in_env_file }}"
+  register: csi_hdmi_in_env
+
+- name: Read board device tree name
+  ansible.builtin.command:
+    cmd: "grep '^fdtfile=' {{ csi_hdmi_in_env_file }}"
+  register: csi_hdmi_in_fdtfile
+  changed_when: false
+  failed_when: false
+  when: csi_hdmi_in_env.stat.exists
+
+- name: Detect Radxa Zero 3 on the vendor kernel
+  ansible.builtin.set_fact:
+    csi_hdmi_in_supported: "{{ csi_hdmi_in_env.stat.exists and csi_hdmi_in_fdtfile.stdout is search(csi_hdmi_in_fdtfile) and ansible_kernel is search(csi_hdmi_in_kernel_pattern) }}"
+
+- name: Skip on unsupported boards
+  ansible.builtin.debug:
+    msg: >-
+      Not a Radxa Zero 3 with the Armbian vendor kernel ({{ csi_hdmi_in_env_file }}
+      with fdtfile={{ csi_hdmi_in_fdtfile }} and a kernel matching
+      {{ csi_hdmi_in_kernel_pattern }} not found), nothing to do.
+  when: not csi_hdmi_in_supported
+
+- name: Configure HDMI-in
+  when: csi_hdmi_in_supported
+  block:
+    - name: Install HDMI-in packages
+      ansible.builtin.package:
+        name: "{{ csi_hdmi_in_packages + [csi_hdmi_in_headers_package] + csi_hdmi_in_build_packages }}"
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Check for the distro tc358743 module
+      ansible.builtin.stat:
+        path: "{{ csi_hdmi_in_module_path }}"
+      register: csi_hdmi_in_distro_module
+
+    - name: Refuse to continue without the distro module
+      ansible.builtin.fail:
+        msg: >-
+          {{ csi_hdmi_in_module_path }} not found: this kernel ships no TC358743
+          driver, the adapter cannot work on it
+      when: not csi_hdmi_in_distro_module.stat.exists
+
+    - name: Check for kernel headers
+      ansible.builtin.stat:
+        path: "/lib/modules/{{ ansible_kernel }}/build/Module.symvers"
+      register: csi_hdmi_in_headers
+
+    - name: Refuse to continue without kernel headers
+      ansible.builtin.fail:
+        msg: >-
+          Kernel headers for {{ ansible_kernel }} are not installed:
+          check {{ csi_hdmi_in_headers_package }} (apt policy) and re-run
+      when: not csi_hdmi_in_headers.stat.exists
+
+    - name: Create HDMI-in directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      loop:
+        - "{{ csi_hdmi_in_install_dir }}"
+        - "{{ csi_hdmi_in_state_dir }}"
+
+    - name: Deploy HDMI-in overlay source
+      ansible.builtin.copy:
+        src: "{{ csi_hdmi_in_overlay }}.dts"
+        dest: "{{ csi_hdmi_in_install_dir }}/{{ csi_hdmi_in_overlay }}.dts"
+        owner: root
+        group: root
+        mode: "0644"
+      register: csi_hdmi_in_dts
+
+    - name: Check for a built overlay
+      ansible.builtin.stat:
+        path: "{{ csi_hdmi_in_install_dir }}/{{ csi_hdmi_in_overlay }}.dtbo"
+      register: csi_hdmi_in_dtbo_built
+
+    - name: Build the overlay
+      ansible.builtin.shell:
+        cmd: |
+          set -e
+          cpp -nostdinc -undef -D__DTS__ -DGPIO_ACTIVE_HIGH=0 -x assembler-with-cpp {{ csi_hdmi_in_overlay }}.dts -o pre.dts
+          dtc -@ -I dts -O dtb -o {{ csi_hdmi_in_overlay }}.dtbo pre.dts 2>&1 | grep -v Warning || true
+          rm -f pre.dts
+          test -s {{ csi_hdmi_in_overlay }}.dtbo
+        chdir: "{{ csi_hdmi_in_install_dir }}"
+      when: csi_hdmi_in_dts is changed or not csi_hdmi_in_dtbo_built.stat.exists
+
+    - name: Find the base device tree
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - "/boot/dtb/{{ csi_hdmi_in_fdtfile }}"
+        - "/boot/dtb/{{ ansible_kernel }}/{{ csi_hdmi_in_fdtfile }}"
+      register: csi_hdmi_in_base_dtb
+
+    - name: Select the base device tree
+      ansible.builtin.set_fact:
+        csi_hdmi_in_base_dtb_path: "{{ csi_hdmi_in_base_dtb.results | selectattr('stat.exists') | map(attribute='item') | first }}"
+
+    - name: Test the overlay against the base device tree
+      ansible.builtin.command:
+        cmd: fdtoverlay -i {{ csi_hdmi_in_base_dtb_path }} -o /tmp/csi_hdmi_in-merged.dtb {{ csi_hdmi_in_install_dir }}/{{ csi_hdmi_in_overlay }}.dtbo
+      register: csi_hdmi_in_overlay_test
+      changed_when: false
+      failed_when: false
+
+    - name: Remove the merged test device tree
+      ansible.builtin.file:
+        path: /tmp/csi_hdmi_in-merged.dtb
+        state: absent
+
+    - name: Refuse an overlay that does not apply
+      ansible.builtin.fail:
+        msg: >-
+          {{ csi_hdmi_in_overlay }}.dtbo does not apply to
+          {{ csi_hdmi_in_base_dtb_path }}: {{ csi_hdmi_in_overlay_test.stderr }}
+      when: csi_hdmi_in_overlay_test.rc != 0
+
+    - name: Install the overlay
+      ansible.builtin.copy:
+        src: "{{ csi_hdmi_in_install_dir }}/{{ csi_hdmi_in_overlay }}.dtbo"
+        dest: "{{ csi_hdmi_in_overlays_dir }}/{{ csi_hdmi_in_overlay }}.dtbo"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0644"
+      register: csi_hdmi_in_dtbo
+      notify: Reboot for HDMI-in boot config
+
+    - name: Read current overlays
+      ansible.builtin.command:
+        cmd: "grep '^overlays=' {{ csi_hdmi_in_env_file }}"
+      register: csi_hdmi_in_current_overlays
+      changed_when: false
+      failed_when: false
+
+    - name: Read current extraargs
+      ansible.builtin.command:
+        cmd: "grep '^extraargs=' {{ csi_hdmi_in_env_file }}"
+      register: csi_hdmi_in_current_extraargs
+      changed_when: false
+      failed_when: false
+
+    - name: Compute the boot configuration
+      ansible.builtin.set_fact:
+        csi_hdmi_in_overlays_line: "overlays={{ ((csi_hdmi_in_current_overlays.stdout | default('') | regex_replace('^overlays=', '') | replace(',', ' ') | split(' ')) + csi_hdmi_in_overlays + csi_hdmi_in_extra_overlays) | map('trim') | select | unique | join(' ') }}"
+        csi_hdmi_in_blacklist_entry: "initcall_blacklist={{ ((csi_hdmi_in_current_extraargs.stdout | default('') | regex_findall('initcall_blacklist=([^ ]*)') | first | default('') | split(',')) + csi_hdmi_in_initcall_blacklist) | select | unique | join(',') }}"
+      changed_when: false
+
+    - name: Compute the extraargs line
+      ansible.builtin.set_fact:
+        csi_hdmi_in_extraargs_line: "extraargs={{ ((csi_hdmi_in_current_extraargs.stdout | default('') | regex_replace('^extraargs=', '') | regex_replace('initcall_blacklist=[^ ]*', '') | replace('video_rkisp.clr_unready_dev=0', '') | split(' ') | map('trim') | select) + [csi_hdmi_in_blacklist_entry]) | join(' ') }}"
+      changed_when: false
+
+    - name: Check whether the boot configuration changes
+      ansible.builtin.set_fact:
+        csi_hdmi_in_boot_changed: "{{ csi_hdmi_in_dtbo is changed or csi_hdmi_in_overlays_line != (csi_hdmi_in_current_overlays.stdout | default('')) or csi_hdmi_in_extraargs_line != (csi_hdmi_in_current_extraargs.stdout | default('')) }}"
+      changed_when: false
+
+    - name: Check for the boot config backup
+      ansible.builtin.stat:
+        path: "{{ csi_hdmi_in_env_backup }}"
+      register: csi_hdmi_in_env_backup_file
+
+    - name: Back up the boot config before the first change
+      ansible.builtin.copy:
+        src: "{{ csi_hdmi_in_env_file }}"
+        dest: "{{ csi_hdmi_in_env_backup }}"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0644"
+      when:
+        - csi_hdmi_in_boot_changed
+        - not csi_hdmi_in_env_backup_file.stat.exists
+
+    - name: Set the overlays line
+      ansible.builtin.lineinfile:
+        path: "{{ csi_hdmi_in_env_file }}"
+        regexp: "^overlays="
+        line: "{{ csi_hdmi_in_overlays_line }}"
+        insertafter: EOF
+        owner: root
+        group: root
+        mode: "0644"
+      register: csi_hdmi_in_overlays_set
+      notify: Reboot for HDMI-in boot config
+
+    - name: Set the extraargs line
+      ansible.builtin.lineinfile:
+        path: "{{ csi_hdmi_in_env_file }}"
+        regexp: "^extraargs="
+        line: "{{ csi_hdmi_in_extraargs_line }}"
+        insertafter: EOF
+        owner: root
+        group: root
+        mode: "0644"
+      register: csi_hdmi_in_extraargs_set
+      notify: Reboot for HDMI-in boot config
+
+    - name: Deploy the EDID generator
+      ansible.builtin.copy:
+        src: make_edid.py
+        dest: "{{ csi_hdmi_in_install_dir }}/make_edid.py"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Generate the sink EDID
+      ansible.builtin.command:
+        cmd: python3 make_edid.py edid.bin.new {{ csi_hdmi_in_edid_vics }}
+        chdir: "{{ csi_hdmi_in_install_dir }}"
+      changed_when: false
+
+    - name: Install the sink EDID
+      ansible.builtin.copy:
+        src: "{{ csi_hdmi_in_install_dir }}/edid.bin.new"
+        dest: "{{ csi_hdmi_in_install_dir }}/edid.bin"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0644"
+      register: csi_hdmi_in_edid_bin
+
+    - name: Generate the hex EDID for v4l2-ctl
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            d = open("edid.bin", "rb").read()
+            open("edid.hex", "w").write("\n".join(" ".join("%02x" % b for b in d[i:i + 16]) for i in range(0, len(d), 16)) + "\n")
+        chdir: "{{ csi_hdmi_in_install_dir }}"
+      when: csi_hdmi_in_edid_bin is changed
+
+    - name: Remove the temporary EDID
+      ansible.builtin.file:
+        path: "{{ csi_hdmi_in_install_dir }}/edid.bin.new"
+        state: absent
+
+    - name: Deploy the EDID setup script
+      ansible.builtin.template:
+        src: hdmi-in-setup.sh.j2
+        dest: "{{ csi_hdmi_in_install_dir }}/hdmi-in-setup.sh"
+        owner: root
+        group: root
+        mode: "0755"
+      register: csi_hdmi_in_setup_script
+
+    - name: Deploy the capture script
+      ansible.builtin.template:
+        src: hdmi-in-capture.sh.j2
+        dest: "{{ csi_hdmi_in_install_dir }}/hdmi-in-capture.sh"
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Deploy the NV12 converter
+      ansible.builtin.copy:
+        src: nv12topng.py
+        dest: "{{ csi_hdmi_in_install_dir }}/nv12topng.py"
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Check the built module stamp
+      ansible.builtin.stat:
+        path: "{{ csi_hdmi_in_install_dir }}/.module-built-{{ ansible_kernel }}"
+      register: csi_hdmi_in_module_stamp
+
+    - name: Build the patched module
+      when: not csi_hdmi_in_module_stamp.stat.exists
+      block:
+        - name: Deploy the patched module sources
+          ansible.builtin.copy:
+            src: tc358743-patched
+            dest: "{{ csi_hdmi_in_install_dir }}/"
+            owner: root
+            group: root
+            mode: "0644"
+
+        - name: Build and install the patched module
+          ansible.builtin.command:
+            cmd: sh {{ csi_hdmi_in_install_dir }}/tc358743-patched/build.sh
+            chdir: "{{ csi_hdmi_in_install_dir }}/tc358743-patched"
+
+        - name: Record the built module
+          ansible.builtin.file:
+            path: "{{ csi_hdmi_in_install_dir }}/.module-built-{{ ansible_kernel }}"
+            state: touch
+            owner: root
+            group: root
+            mode: "0644"
+
+    - name: Load the upstream module at boot
+      ansible.builtin.copy:
+        content: "tc358743\n"
+        dest: /etc/modules-load.d/hdmi-in.conf
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Install the EDID service
+      ansible.builtin.template:
+        src: hdmi-in.service.j2
+        dest: /etc/systemd/system/hdmi-in.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reload systemd manager for HDMI-in
+
+    - name: Enable the EDID service
+      ansible.builtin.systemd_service:
+        name: hdmi-in.service
+        enabled: true
+
+    - name: Restart the EDID service after a configuration change
+      ansible.builtin.systemd_service:
+        name: hdmi-in.service
+        state: restarted
+      when:
+        - not csi_hdmi_in_boot_changed
+        - csi_hdmi_in_setup_script is changed or csi_hdmi_in_edid_bin is changed
+
+    - name: Install the failsafe script
+      ansible.builtin.template:
+        src: hdmi-in-failsafe.sh.j2
+        dest: "{{ csi_hdmi_in_failsafe_script }}"
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install the failsafe units
+      ansible.builtin.template:
+        src: "{{ item }}.j2"
+        dest: "/etc/systemd/system/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - hdmi-in-failsafe.service
+        - hdmi-in-failsafe.timer
+      notify: Reload systemd manager for HDMI-in
+
+    - name: Arm the failsafe for the next boot
+      when:
+        - csi_hdmi_in_boot_changed
+        - csi_hdmi_in_failsafe | bool
+        - csi_hdmi_in_reboot | bool
+      block:
+        - name: Read the current boot id
+          ansible.builtin.slurp:
+            src: /proc/sys/kernel/random/boot_id
+          register: csi_hdmi_in_boot_id
+
+        - name: Record the pending reboot
+          ansible.builtin.copy:
+            content: "{{ csi_hdmi_in_boot_id.content | b64decode }}"
+            dest: "{{ csi_hdmi_in_state_dir }}/pending-reboot"
+            owner: root
+            group: root
+            mode: "0644"
+
+        - name: Enable the failsafe timer
+          ansible.builtin.systemd_service:
+            name: hdmi-in-failsafe.timer
+            enabled: true
+            state: started
+            daemon_reload: true

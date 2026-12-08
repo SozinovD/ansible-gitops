@@ -1,0 +1,9 @@
+---
+- name: Reload systemd manager for HDMI-in
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Reboot for HDMI-in boot config
+  ansible.builtin.reboot:
+    reboot_timeout: 600
+  when: csi_hdmi_in_reboot | bool

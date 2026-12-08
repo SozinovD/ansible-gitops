@@ -1,0 +1,6 @@
+[Unit]
+Description=hdmi-in failsafe: restore boot config if the board came up without network
+
+[Service]
+Type=oneshot
+ExecStart={{ csi_hdmi_in_failsafe_script }}

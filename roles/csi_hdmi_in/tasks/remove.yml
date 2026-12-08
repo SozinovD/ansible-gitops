@@ -1,0 +1,121 @@
+---
+- name: Stop the HDMI-in units
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+  loop:
+    - hdmi-in.service
+    - hdmi-in-failsafe.timer
+    - hdmi-in-failsafe.service
+  failed_when: false
+
+- name: Remove HDMI-in units
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ item }}"
+    state: absent
+  loop:
+    - hdmi-in.service
+    - hdmi-in-failsafe.service
+    - hdmi-in-failsafe.timer
+  notify: Reload systemd manager for HDMI-in
+
+- name: Remove the failsafe script
+  ansible.builtin.file:
+    path: "{{ csi_hdmi_in_failsafe_script }}"
+    state: absent
+
+- name: Remove the module load entry
+  ansible.builtin.file:
+    path: /etc/modules-load.d/hdmi-in.conf
+    state: absent
+
+- name: Check for the distro module backup
+  ansible.builtin.stat:
+    path: "{{ csi_hdmi_in_module_path }}.orig"
+  register: csi_hdmi_in_module_orig
+
+- name: Restore the distro tc358743 module
+  when: csi_hdmi_in_module_orig.stat.exists
+  block:
+    - name: Put the distro module back
+      ansible.builtin.command:
+        cmd: mv {{ csi_hdmi_in_module_path }}.orig {{ csi_hdmi_in_module_path }}
+
+    - name: Refresh the module index
+      ansible.builtin.command:
+        cmd: depmod -a {{ ansible_kernel }}
+      changed_when: false
+
+- name: Remove the overlay
+  ansible.builtin.file:
+    path: "{{ csi_hdmi_in_overlays_dir }}/{{ csi_hdmi_in_overlay }}.dtbo"
+    state: absent
+
+- name: Check for the Armbian environment file
+  ansible.builtin.stat:
+    path: "{{ csi_hdmi_in_env_file }}"
+  register: csi_hdmi_in_env_remove
+
+- name: Clean up the boot config
+  when: csi_hdmi_in_env_remove.stat.exists
+  block:
+    - name: Read current overlays
+      ansible.builtin.command:
+        cmd: "grep '^overlays=' {{ csi_hdmi_in_env_file }}"
+      register: csi_hdmi_in_remove_overlays
+      changed_when: false
+      failed_when: false
+
+    - name: Read current extraargs
+      ansible.builtin.command:
+        cmd: "grep '^extraargs=' {{ csi_hdmi_in_env_file }}"
+      register: csi_hdmi_in_remove_extraargs
+      changed_when: false
+      failed_when: false
+
+    - name: Compute the remaining boot configuration
+      ansible.builtin.set_fact:
+        csi_hdmi_in_remove_overlays_line: "{{ (csi_hdmi_in_remove_overlays.stdout | default('') | regex_replace('^overlays=', '') | replace(',', ' ') | split(' ') | map('trim') | select | difference(csi_hdmi_in_overlays)) | join(' ') }}"
+        csi_hdmi_in_remove_blacklist: "{{ (csi_hdmi_in_remove_extraargs.stdout | default('') | regex_findall('initcall_blacklist=([^ ]*)') | first | default('') | split(',') | select | difference(csi_hdmi_in_initcall_blacklist)) | join(',') }}"
+      changed_when: false
+
+    - name: Compute the remaining extraargs
+      ansible.builtin.set_fact:
+        csi_hdmi_in_remove_extraargs_line: "{{ ((csi_hdmi_in_remove_extraargs.stdout | default('') | regex_replace('^extraargs=', '') | split(' ') | reject('search', '^initcall_blacklist=') | map('trim') | select) + (['initcall_blacklist=' ~ csi_hdmi_in_remove_blacklist] if csi_hdmi_in_remove_blacklist else [])) | join(' ') }}"
+      changed_when: false
+
+    - name: Remove the HDMI-in overlays from the boot config
+      ansible.builtin.lineinfile:
+        path: "{{ csi_hdmi_in_env_file }}"
+        regexp: "^overlays="
+        state: "{{ 'present' if csi_hdmi_in_remove_overlays_line else 'absent' }}"
+        line: "overlays={{ csi_hdmi_in_remove_overlays_line }}"
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reboot for HDMI-in boot config
+
+    - name: Remove the HDMI-in initcall blacklist from the boot config
+      ansible.builtin.lineinfile:
+        path: "{{ csi_hdmi_in_env_file }}"
+        regexp: "^extraargs="
+        state: "{{ 'present' if csi_hdmi_in_remove_extraargs_line else 'absent' }}"
+        line: "extraargs={{ csi_hdmi_in_remove_extraargs_line }}"
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reboot for HDMI-in boot config
+
+- name: Remove the boot config backup
+  ansible.builtin.file:
+    path: "{{ csi_hdmi_in_env_backup }}"
+    state: absent
+
+- name: Remove HDMI-in files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ csi_hdmi_in_install_dir }}"
+    - "{{ csi_hdmi_in_state_dir }}"

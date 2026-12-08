@@ -12,6 +12,9 @@ msd:
     remount_cmd: ["/bin/true"]
 
 {% endif %}
+otg:
+    config: "PiKVM Composite Device"
+
 nginx:
     http:
         port: {{ pikvm_http_port }}

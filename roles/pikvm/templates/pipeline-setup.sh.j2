@@ -22,7 +22,7 @@ for e in "\"$ENT\":0" '"rockchip-csi2-dphy0":0' '"rkisp-csi-subdev":0' '"rkisp-i
 done
 media-ctl -d "$MEDIA" -V '"rkisp-isp-subdev":0[fmt:UYVY8_2X8/'"$W"' crop:(0,0)/'"$W"']' >/dev/null
 media-ctl -d "$MEDIA" -V '"rkisp-isp-subdev":2[fmt:{{ pikvm_streamer_mbus_code }}/'"$W"' crop:(0,0)/'"$W"']' >/dev/null
-v4l2-ctl -d "$DEV" --set-fmt-video=width=${W%x*},height=${W#*x},pixelformat={{ pikvm_streamer_format }} >/dev/null 2>&1
+v4l2-ctl -d "$DEV" --set-fmt-video=width=${W%x*},height=${W#*x},pixelformat={{ pikvm_streamer_format }} >/dev/null 2>&1 || { echo "ERROR: $DEV refused $W {{ pikvm_streamer_format }}, see v4l2-ctl -d $DEV --list-formats"; exit 1; }
 v4l2-ctl -d "$DEV" --set-selection=target=crop,left=0,top=0,width=${W%x*},height=${W#*x} >/dev/null 2>&1
 C=$(v4l2-ctl -d "$DEV" --get-selection=target=crop 2>/dev/null | sed -n 's/.*Width \([0-9]*\), Height \([0-9]*\).*/\1x\2/p')
 [ "$C" = "$W" ] || { echo "ERROR: mainpath crop is ${C:-unknown}, expected $W"; exit 1; }

@@ -6,6 +6,7 @@
       - ansible_facts['architecture'] in ['aarch64', 'arm64', 'x86_64']
       - pikvm_admin_user is match('^[a-z_][a-z0-9_-]*$')
       - pikvm_streamer_format in ['YUYV', 'UYVY', 'YVYU', 'RGB24', 'BGR24', 'GREY']
+      - pikvm_streamer_encoder in ['cpu', 'hw', 'm2m-video', 'm2m-image']
       - pikvm_streamer_width > 0 and pikvm_streamer_height > 0
       - pikvm_streamer_width % 2 == 0 and pikvm_streamer_height % 2 == 0
     quiet: true

@@ -15,8 +15,9 @@ pikvm_video_node_name: rkisp_mainpath
 pikvm_media_device: /dev/media0
 pikvm_streamer_width: 1920
 pikvm_streamer_height: 1080
-pikvm_streamer_format: YUYV
+pikvm_streamer_format: UYVY
 pikvm_streamer_mbus_code: YUYV8_2X8
+pikvm_streamer_encoder: cpu
 pikvm_streamer_buffers: 6
 pikvm_streamer_workers: 3
 pikvm_streamer_quality: 80

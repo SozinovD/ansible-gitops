@@ -4,6 +4,8 @@ set -euo pipefail
 REPO_URL="${REPO_URL:-https://github.com/SozinovD/ansible-gitops.git}"
 BRANCH="${BRANCH:-main}"
 DEPLOY_KEY="${DEPLOY_KEY:-}"
+ROLES_FILE="${ROLES_FILE:-}"
+VARS_FILE="${VARS_FILE:-}"
 WORKDIR="$(mktemp -d)"
 
 SUDO=""
@@ -26,6 +28,16 @@ if [ -n "$DEPLOY_KEY" ]; then
     git clone --branch "$BRANCH" "$REPO_URL" "$WORKDIR"
 else
   git clone --branch "$BRANCH" "$REPO_URL" "$WORKDIR"
+fi
+
+if [ -n "$ROLES_FILE" ] || [ -n "$VARS_FILE" ]; then
+  $SUDO install -d -m 0700 /etc/ansible-gitops
+fi
+if [ -n "$ROLES_FILE" ]; then
+  $SUDO install -m 0600 "$ROLES_FILE" /etc/ansible-gitops/roles.yml
+fi
+if [ -n "$VARS_FILE" ]; then
+  $SUDO install -m 0600 "$VARS_FILE" /etc/ansible-gitops/vars.yml
 fi
 
 cd "$WORKDIR"

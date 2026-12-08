@@ -43,7 +43,7 @@ the device and are driven from the desktop, web or mobile app.
 By default the server listens on localhost only. Reach it from other devices
 by binding to a private address (VPN) or the LAN:
 
-- `t3code_host: 100.64.0.5` — listen on that address only (NetBird, Tailscale).
+- `t3code_host: 100.64.0.10` — listen on that address only (NetBird, Tailscale).
 - `t3code_lan: true` — listen on all LAN and tailnet addresses.
 
 Never expose the port to the internet: the interface runs arbitrary commands
@@ -129,7 +129,7 @@ sudo -iu t3code journalctl --user -u t3code-skills-sync.service
 ## Variables
 
 ```yaml
-t3code_host: 100.64.0.5
+t3code_host: 100.64.0.10
 t3code_version: latest
 t3code_projects:
   - /home/t3code/projects/ansible-gitops

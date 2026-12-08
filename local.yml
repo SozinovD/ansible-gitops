@@ -90,6 +90,7 @@
         - gitops_local_roles.ansible_pull_checkout is defined
         - gitops_local_roles.ansible_pull_checkout | length > 0
   roles:
+    - role: secrets
     - role: ansible_pull
     - role: external_roles
   tasks:

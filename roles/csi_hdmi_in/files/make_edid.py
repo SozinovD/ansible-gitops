@@ -49,11 +49,14 @@ def base_block(dtds):
     b[17] = 36                                 # year (1990 + 36 = 2026)
     b[18] = 1                                  # EDID 1.4
     b[19] = 4
-    b[20] = 0x22                               # digital, 8 bpc, HDMI-a
+    b[20] = 0xA2                               # digital (bit 7), 8 bpc, HDMI-a; 0x22 read as an analog input
     b[21:23] = bytes([0x43, 0x26])             # 670x380 mm max image size
     b[23] = 120                                # gamma 2.20
     b[24] = 0x00                               # features: RGB 4:4:4 display
-    b[25:35] = bytes([0x78, 0x80, 0x78, 0x4C, 0xA0, 0x32, 0x4A, 0x42, 0x26, 0x0E])
+    # Chromaticity: Rec.709/sRGB primaries + D65 white. The former bytes decoded to a garbage gamut (white point
+    # 0.148,0.057, grey-blue "blue"); macOS builds the display profile from them and colour-manages the output, so
+    # every grey came out deep orange (measured 2026-12-08, 98.9% neutral bright pixels after this change).
+    b[25:35] = bytes([0xEE, 0x95, 0xA3, 0x54, 0x4C, 0x99, 0x26, 0x0F, 0x50, 0x54])
     b[35:38] = bytes([0x20, 0x00, 0x00])       # established: 640x480@60
     for i in range(8):                         # standard timings: unused
         b[38 + 2 * i] = 0x01
@@ -99,9 +102,8 @@ def cta_block(vics, dtds, audio=True):
 
 
 if __name__ == '__main__':
-    # --wide: 1080p30 with a 148.5 MHz pixel clock (2200x2250 total, 50 % blanking). Same active pixel rate and
-    # CSI load as CEA 1080p30, but the TMDS bit clock is 1.485 GHz: the bridge PHY on this board decodes the
-    # 742.5 Mbit/s TMDS of 74.25 MHz modes with wrong colours (see README).
+    # --wide: 1080p30 with a 148.5 MHz pixel clock (2200x2250 total, 50 % blanking), same CSI load as CEA 1080p30.
+    # Experimental only: the sources tested so far reject the wide-blanking DTD.
     wide = '--wide' in sys.argv
     pos = [a for a in sys.argv[1:] if not a.startswith('--')]
     vics = [int(x) for x in pos[1].split(',')] if len(pos) > 1 else [4] if wide else [34, 4]

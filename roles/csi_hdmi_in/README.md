@@ -47,8 +47,11 @@ the full story:
   kept as `tc358743.ko.orig`); rebuilt automatically after a kernel update.
   `tc358743` is loaded at boot via `/etc/modules-load.d/hdmi-in.conf`.
 - Generates the sink EDID with `make_edid.py` (`csi_hdmi_in_edid_vics`:
-  1080p30 preferred, VIC 34 and 4, RGB only) and installs `hdmi-in.service`
-  that loads it into the bridge at boot (`hdmi-in-setup.sh`).
+  1080p30 preferred, VIC 34 and 4, RGB only, Rec.709/sRGB chromaticity)
+  and installs `hdmi-in.service` that loads it into the bridge at boot
+  (`hdmi-in-setup.sh`). With the default VICs the generated EDID is
+  byte-identical to the one verified on the board (256 bytes, md5
+  `d09cac61857e7548a51b5567b33dd1c5`).
 - Installs the kit capture helpers in `/opt/csi_hdmi-in/`:
   `hdmi-in-capture.sh [count] [prefix] [--no-convert]` configures the
   rkisp pipeline for the detected HDMI mode (DV timings, UYVY8_2X8 formats,
@@ -64,14 +67,35 @@ The role reboots the host once when the boot config changes
 (`csi_hdmi_in_reboot: false` to reboot yourself; the failsafe stays armed
 for that reboot).
 
+## Colour
+
+The first EDID of the kit carried garbage chromaticity coordinates in its
+base block (white point deep red, a grey-blue "blue"). macOS builds the
+display colour profile from the EDID and colour-manages the desktop into
+it, so the *source* sent orange RGB for neutral content (white text as
+YUV ~(145, 63, 178)) and the bridge decoded it faithfully: on every mode
+the source negotiated from that EDID, grey came out deep orange. The one
+mode the Mac chose without reading the EDID (1080p60 CVT-RB) was neutral,
+which was the clue. Neither the bridge decoder nor its registers were at
+fault.
+
+`make_edid.py` now writes Rec.709/sRGB primaries and a D65 white point
+(byte 20 `0xA2`: digital, 8 bpc, HDMI-a); with it the same source at
+1080p30 sends neutral colour (98.9 % of bright pixels neutral). This role
+deploys that script, so the EDID it loads at boot is the corrected one.
+Any source that colour-manages from the EDID shows the same class of
+cast; a source that ignores the chromaticity never did. The software
+`--fix` colour "plaster" is gone from `nv12topng.py`: it was measured on
+the orange frames and would tint a correct one.
+
+Residual: white keeps a slight warm cast (U ~120 instead of 128, blue
+~7 % low) that was also present in the neutral 1080p60 captures, so it is
+not EDID-related (dock/bridge path) and is not corrected in software.
+
 ## Known limitations
 
 - 2-lane bridge: up to 1080p30 / 720p60, no 1080p60.
-- Colours from some sources are wrong (white turns orange): measured with a
-  Mac through a USB-C dock with a DP->HDMI converter at 25-83.5 MHz pixel
-  clock, absent at 1080p60 CVT-RB. About 300 register trials did not fix
-  it, the clone chip reports ID 0x0000. Test with a source connected
-  directly to the HDMI connector.
+- Slight warm cast on white, not EDID-related, see "Colour" above.
 - Do not poke FIFOCTL/CONFCTL of the chip by hand after the driver init:
   leftover writes caused "tiled" frames until the next reboot.
 - The board is on Wi-Fi: a bad overlay means serial console only, hence
@@ -91,7 +115,7 @@ for that reboot).
 | `csi_hdmi_in_fdtfile` | `rk3566-radxa-zero3` | board detection and base dtb name |
 | `csi_hdmi_in_kernel_pattern` | `-vendor-rk35xx$` | regex the kernel release must match |
 | `csi_hdmi_in_initcall_blacklist` | `tc35874x_driver_init`, `rkisp_clr_unready_dev`, `rkcif_clr_unready_dev` | initcalls blacklisted via `extraargs=` |
-| `csi_hdmi_in_edid_vics` | `34,4` | CEA VICs in the generated EDID |
+| `csi_hdmi_in_edid_vics` | `34,4` | CEA VICs in the generated EDID; the default reproduces the EDID verified on the board |
 | `csi_hdmi_in_packages` | cpp, device-tree-compiler, i2c-tools, python3, v4l-utils | runtime packages |
 | `csi_hdmi_in_headers_package` | `linux-headers-vendor-rk35xx` | kernel headers meta package |
 | `csi_hdmi_in_build_packages` | bc, bison, build-essential, flex | module build tools |

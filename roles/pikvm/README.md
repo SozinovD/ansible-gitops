@@ -96,8 +96,9 @@ is kept.
   frozen or broken picture.
 - 2-lane bridge: up to 1080p30 / 720p60 (`desired_fps` default 30, the
   EDID from `csi_hdmi_in` offers 1080p30).
-- Colours: see the `csi_hdmi_in` README (wrong colours from some sources),
-  nothing in this role corrects them.
+- Colours: the EDID from `csi_hdmi_in` carries sRGB chromaticity, so the
+  former orange cast is gone (see "Colour" in its README); a slight warm
+  cast on white remains (dock/bridge path), nothing in this role corrects it.
 - kvmd v4.136 needs Python 3.13 (Debian trixie / Armbian based on it);
   on bookworm / noble with an older Python pick a matching kvmd version
   with `pikvm_kvmd_version`/`pikvm_kvmd_checksum` or expect pip failures.

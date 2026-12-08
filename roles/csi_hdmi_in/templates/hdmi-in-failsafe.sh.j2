@@ -4,7 +4,7 @@ BACKUP="{{ csi_hdmi_in_env_backup }}"
 MARKER="{{ csi_hdmi_in_state_dir }}/pending-reboot"
 disarm() {
   systemctl disable --now hdmi-in-failsafe.timer >/dev/null 2>&1
-  rm -f /etc/systemd/system/hdmi-in-failsafe.service /etc/systemd/system/hdmi-in-failsafe.timer "$0" "$MARKER"
+  rm -f "$MARKER"
   systemctl daemon-reload
 }
 [ -f "$MARKER" ] || exit 0

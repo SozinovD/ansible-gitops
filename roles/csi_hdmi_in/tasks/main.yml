@@ -257,6 +257,7 @@
       ansible.builtin.file:
         path: "{{ csi_hdmi_in_install_dir }}/edid.bin.new"
         state: absent
+      changed_when: false
       check_mode: false
 
     - name: Deploy the EDID setup script

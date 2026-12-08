@@ -7,8 +7,10 @@ apply them like repo roles: listed in `extra_roles` by name, resolved through
 ## What it does
 
 - Reads the requirements files listed in `external_roles_requirements`
-  (missing files are skipped): `requirements.yml` in the repo and the
-  device-local `/etc/ansible-gitops/requirements.yml`.
+  (missing files are skipped): `requirements.yml` in the repo, the
+  device-local `/etc/ansible-gitops/requirements.yml` and
+  `requirements.yml` in the root of the host configuration repository
+  (see the `host_config` role).
 - Installs them with `ansible-galaxy role install --force` into
   `external_roles_dir`, outside the `ansible-pull` checkout, which is reset
   on every run. A requirements file is processed only when its content
@@ -32,7 +34,7 @@ Defaults in [defaults/main.yml](defaults/main.yml):
 | --- | --- | --- |
 | `external_roles_dir` | `/var/lib/ansible-gitops/roles` | where the roles are installed; must match `roles_path` in `ansible.cfg` |
 | `external_roles_state_dir` | `/var/lib/ansible-gitops/requirements` | copies of the applied requirements files |
-| `external_roles_requirements` | `{{ playbook_dir }}/requirements.yml`, `/etc/ansible-gitops/requirements.yml` | requirements files to install, in `ansible-galaxy` format |
+| `external_roles_requirements` | `{{ playbook_dir }}/requirements.yml`, `/etc/ansible-gitops/requirements.yml`, `{{ host_config_dir }}/requirements.yml` | requirements files to install, in `ansible-galaxy` format |
 
 ## Dependencies
 

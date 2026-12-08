@@ -1,0 +1,134 @@
+---
+- name: Sync and load the host configuration repository
+  when: host_config_repo_url | length > 0
+  block:
+    - name: Create the parent of the host configuration directory
+      ansible.builtin.file:
+        path: "{{ host_config_dir | dirname }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Deploy the ssh key for the host configuration repository
+      ansible.builtin.copy:
+        content: "{{ host_config_ssh_key }}"
+        dest: "{{ host_config_ssh_key_path }}"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+      when: host_config_ssh_key | length > 0
+
+    - name: Store the credentials for the host configuration repository
+      ansible.builtin.copy:
+        content: https://{{ host_config_repo_user }}:{{ host_config_repo_token }}@{{ host_config_repo_url | ansible.builtin.urlsplit('hostname') }}
+        dest: "{{ host_config_credentials_file }}"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+      when: host_config_repo_token | length > 0
+
+    - name: Check the ssh key for the host configuration repository
+      ansible.builtin.stat:
+        path: "{{ host_config_ssh_key_path }}"
+      register: host_config_ssh_key_file
+
+    - name: Remember the previous host configuration commit
+      ansible.builtin.command:
+        argv: [git, -C, "{{ host_config_dir }}", rev-parse, HEAD]
+      register: host_config_before
+      changed_when: false
+      failed_when: false
+
+    - name: Update the host configuration repository
+      environment: "{{ host_config_git_environment }}"
+      block:
+        - name: Create the host configuration repository
+          ansible.builtin.command:
+            argv: "{{ host_config_git_options + ['init', '--quiet', host_config_dir] }}"
+          when: host_config_before.rc != 0
+
+        - name: Add the remote of the host configuration repository
+          ansible.builtin.command:
+            argv: "{{ host_config_git_options + ['-C', host_config_dir, 'remote', 'add', 'origin', host_config_repo_url] }}"
+          when: host_config_before.rc != 0
+          failed_when: false
+
+        - name: Point the remote at the configured repository
+          ansible.builtin.command:
+            argv: "{{ host_config_git_options + ['-C', host_config_dir, 'remote', 'set-url', 'origin', host_config_repo_url] }}"
+          changed_when: false
+
+        - name: Fetch the host configuration repository
+          ansible.builtin.command:
+            argv: "{{ host_config_git_options + ['-C', host_config_dir, 'fetch', '--prune', 'origin'] }}"
+          changed_when: false
+
+        - name: Resolve the configured version on the remote
+          ansible.builtin.command:
+            argv: "{{ host_config_git_options + ['-C', host_config_dir, 'rev-parse', '--verify', '--quiet', 'origin/' ~ host_config_repo_version ~ '^{commit}'] }}"
+          register: host_config_remote_version
+          changed_when: false
+          failed_when: false
+
+        - name: Check out the configured host configuration version
+          ansible.builtin.command:
+            argv: "{{ host_config_git_options + ['-C', host_config_dir, 'checkout', '--force', '--detach', host_config_remote_version.stdout | trim if host_config_remote_version.rc == 0 else host_config_repo_version] }}"
+          changed_when: false
+      rescue:
+        - name: Fail without a previous host configuration
+          ansible.builtin.fail:
+            msg: "The host configuration repository {{ host_config_repo_url }} could not be cloned: {{ (ansible_failed_result.stderr ~ ansible_failed_result.stdout) | trim }}"
+          when: host_config_before.rc != 0
+
+        - name: Keep the previous host configuration
+          ansible.builtin.debug:
+            msg: "The host configuration repository could not be updated ({{ (ansible_failed_result.stderr ~ ansible_failed_result.stdout) | trim }}), keeping {{ host_config_before.stdout }}"
+
+    - name: Read the host configuration commit
+      ansible.builtin.command:
+        argv: [git, -C, "{{ host_config_dir }}", rev-parse, HEAD]
+      register: host_config_after
+      changed_when: host_config_before.stdout | default('') != host_config_after.stdout
+
+    - name: Report the host configuration commit
+      ansible.builtin.debug:
+        msg: "Host configuration {{ host_config_repo_url }} at {{ host_config_repo_version }} ({{ host_config_after.stdout }})"
+      when: host_config_after.changed
+
+    - name: Read the host variables file
+      ansible.builtin.include_vars:
+        file: "{{ host_config_host_vars_file }}"
+        name: host_config_host_file
+      when: host_config_host_vars_file is exists
+
+    - name: Warn about a host missing from the configuration
+      ansible.builtin.debug:
+        msg: "No {{ host_config_host_vars_file }} in the host configuration repository, only group variables apply"
+      when: not (host_config_host_vars_file is exists)
+
+    - name: List the group variable files
+      ansible.builtin.set_fact:
+        host_config_group_files: "{{ (['all'] + (host_config_host_file.host_groups | default([]))) | map('regex_replace', '^', host_config_group_vars_dir ~ '/') | map('regex_replace', '$', '.yml') | list }}"
+
+    - name: Warn about groups without variables
+      ansible.builtin.debug:
+        msg: "No {{ item }} in the host configuration repository, skipping the group"
+      loop: "{{ host_config_group_files | difference(host_config_group_files | select('exists') | list) | reject('search', '/all.yml$') }}"
+
+    - name: Load the group variables
+      ansible.builtin.include_tasks: group.yml
+      loop: "{{ host_config_group_files | select('exists') | list }}"
+      loop_control:
+        label: "{{ item }}"
+
+    - name: Load the host variables
+      ansible.builtin.include_vars:
+        file: "{{ host_config_host_vars_file }}"
+      when: host_config_host_vars_file is exists
+
+    - name: Append the host roles to the group roles
+      ansible.builtin.set_fact:
+        extra_roles: "{{ host_config_group_roles | default([]) + (extra_roles | default([]) | difference(host_config_group_roles | default([]))) }}"

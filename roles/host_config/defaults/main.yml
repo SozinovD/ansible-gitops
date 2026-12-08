@@ -1,0 +1,15 @@
+---
+host_config_repo_url: ""
+host_config_repo_version: main
+host_config_dir: /var/lib/ansible-gitops/host-config
+host_config_group_vars_dir: "{{ host_config_dir }}/group_vars"
+host_config_host_vars_dir: "{{ host_config_dir }}/host_vars"
+host_config_host_vars_file: "{{ host_config_host_vars_dir }}/{{ inventory_hostname }}.yml"
+host_config_ssh_key: ""
+host_config_ssh_key_path: /etc/ansible-gitops/id_ed25519
+host_config_ssh_options: "-o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+host_config_repo_user: git
+host_config_repo_token: ""
+host_config_credentials_file: /etc/ansible-gitops/git-credentials
+host_config_git_options: "{{ ['git'] + (['-c', 'credential.helper=store --file=' ~ host_config_credentials_file] if host_config_repo_token | length > 0 else []) }}"
+host_config_git_environment: "{{ { 'GIT_SSH_COMMAND': 'ssh -i ' ~ host_config_ssh_key_path ~ ' ' ~ host_config_ssh_options } if host_config_ssh_key_file.stat.exists | default(false) else {} }}"

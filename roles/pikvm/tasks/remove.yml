@@ -1,0 +1,72 @@
+---
+- name: Stop the PiKVM units
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+  loop:
+    - kvmd-nginx.service
+    - kvmd.service
+    - kvmd-pst.service
+    - kvmd-otg.service
+  failed_when: false
+
+- name: Remove the OTG gadget configuration
+  ansible.builtin.include_tasks: otg-remove.yml
+
+- name: Remove the PiKVM units
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ item }}"
+    state: absent
+  loop:
+    - kvmd.service
+    - kvmd.service.d
+    - kvmd-pst.service
+    - kvmd-nginx.service
+
+- name: Remove the kvmd console scripts
+  ansible.builtin.file:
+    path: "/usr/bin/{{ item }}"
+    state: absent
+  loop: "{{ pikvm_kvmd_console_scripts + [kvmd-gencert] }}"
+
+- name: Remove ustreamer
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ pikvm_ustreamer_bin }}"
+    - /usr/share/man/man1/ustreamer.1.gz
+
+- name: Remove PiKVM files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /usr/lib/kvmd
+    - /usr/share/kvmd
+    - /etc/kvmd
+    - /etc/tmpfiles.d/kvmd.conf
+    - /etc/udev/rules.d/99-kvmd.rules
+    - /etc/sudoers.d/99_kvmd
+    - "{{ pikvm_lib_dir }}"
+    - "{{ [pikvm_kvmd_venv | dirname, pikvm_src_dir | dirname] | unique }}"
+
+- name: Remove PiKVM users
+  ansible.builtin.user:
+    name: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ pikvm_user }}"
+    - "{{ pikvm_nginx_user }}"
+    - "{{ pikvm_pst_user }}"
+
+- name: Remove PiKVM groups
+  ansible.builtin.group:
+    name: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ pikvm_user }}"
+    - kvmd-selfauth
+    - "{{ pikvm_nginx_user }}"
+    - "{{ pikvm_pst_user }}"

@@ -1,0 +1,42 @@
+---
+- name: Stop the kvmd OTG service
+  ansible.builtin.systemd_service:
+    name: kvmd-otg.service
+    state: stopped
+    enabled: false
+  failed_when: false
+
+- name: Remove the kvmd OTG unit
+  ansible.builtin.file:
+    path: /etc/systemd/system/kvmd-otg.service
+    state: absent
+  notify: Reload systemd manager for PiKVM
+
+- name: Remove the OTG modules load entry
+  ansible.builtin.file:
+    path: /etc/modules-load.d/kvmd.conf
+    state: absent
+
+- name: Read current overlays
+  ansible.builtin.command:
+    cmd: "grep '^overlays=' {{ pikvm_env_file }}"
+  register: pikvm_otg_remove_current
+  changed_when: false
+  failed_when: false
+
+- name: Compute the remaining overlays
+  ansible.builtin.set_fact:
+    pikvm_otg_remove_line: "{{ pikvm_otg_remove_current.stdout | default('') | regex_replace('^overlays=', '') | replace(',', ' ') | split(' ') | map('trim') | select | difference([pikvm_otg_overlay]) | join(' ') }}"
+  changed_when: false
+
+- name: Remove the OTG overlay from the boot config
+  when: pikvm_otg_overlay in (pikvm_otg_remove_current.stdout | default('') | regex_replace('^overlays=', '') | replace(',', ' ') | split(' ') | map('trim'))
+  ansible.builtin.lineinfile:
+    path: "{{ pikvm_env_file }}"
+    regexp: "^overlays="
+    state: "{{ 'present' if pikvm_otg_remove_line else 'absent' }}"
+    line: "overlays={{ pikvm_otg_remove_line }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reboot for PiKVM OTG overlay

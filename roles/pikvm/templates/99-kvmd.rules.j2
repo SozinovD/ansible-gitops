@@ -1,0 +1,7 @@
+KERNEL=="video[0-9]*", SUBSYSTEM=="video4linux", ATTR{name}=="{{ pikvm_video_node_name }}", GROUP="{{ pikvm_user }}", MODE="0660", SYMLINK+="kvmd-video"
+KERNEL=="media[0-9]*", SUBSYSTEM=="media", GROUP="{{ pikvm_user }}", MODE="0660"
+{% if pikvm_hid_enabled or pikvm_msd_enabled %}
+KERNEL=="hidg0", GROUP="{{ pikvm_user }}", MODE="0660", SYMLINK+="kvmd-hid-keyboard"
+KERNEL=="hidg1", GROUP="{{ pikvm_user }}", MODE="0660", SYMLINK+="kvmd-hid-mouse"
+KERNEL=="hidg2", GROUP="{{ pikvm_user }}", MODE="0660", SYMLINK+="kvmd-hid-mouse-alt"
+{% endif %}

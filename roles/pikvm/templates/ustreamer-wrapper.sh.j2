@@ -1,0 +1,10 @@
+#!/bin/sh
+W={{ pikvm_streamer_width }}
+H={{ pikvm_streamer_height }}
+if [ -r /run/kvmd/pikvm-video-mode ]; then
+  case "$(cat /run/kvmd/pikvm-video-mode)" in
+    ""|*[!0-9x]*) ;;
+    *) W=$(cut -dx -f1 /run/kvmd/pikvm-video-mode); H=$(cut -dx -f2 /run/kvmd/pikvm-video-mode) ;;
+  esac
+fi
+exec {{ pikvm_ustreamer_bin }} --device={{ pikvm_video_device }} --format={{ pikvm_streamer_format | lower }} --width="$W" --height="$H" --buffers={{ pikvm_streamer_buffers }} --workers={{ pikvm_streamer_workers }} --encoder=m2m-image "$@"

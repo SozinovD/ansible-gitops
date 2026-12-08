@@ -1,0 +1,186 @@
+---
+- name: Require a supported platform
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'Debian'
+      - ansible_facts['architecture'] in ['aarch64', 'arm64', 'x86_64']
+      - pikvm_admin_user is match('^[a-z_][a-z0-9_-]*$')
+      - pikvm_streamer_format in ['YUYV', 'UYVY', 'YVYU', 'RGB24', 'BGR24', 'GREY']
+      - pikvm_streamer_width > 0 and pikvm_streamer_height > 0
+      - pikvm_streamer_width % 2 == 0 and pikvm_streamer_height % 2 == 0
+    quiet: true
+
+- name: Require Web UI credentials
+  ansible.builtin.assert:
+    that:
+      - pikvm_admin_password is defined
+      - pikvm_admin_password | length > 0
+    fail_msg: pikvm_admin_password must be set in /etc/ansible-gitops/vars.yml (Web UI login), see roles/pikvm/README.md
+    quiet: true
+  when: pikvm_auth_enabled | bool
+
+- name: Check for the HDMI-in service
+  ansible.builtin.stat:
+    path: /etc/systemd/system/hdmi-in.service
+  register: pikvm_hdmi_in_service
+
+- name: Refuse to run without the csi_hdmi_in role
+  ansible.builtin.fail:
+    msg: add csi_hdmi_in to extra_roles before pikvm, it installs the HDMI-in overlay, module and EDID service
+  when: not pikvm_hdmi_in_service.stat.exists
+
+- name: Check for an installed kvmd
+  ansible.builtin.stat:
+    path: /etc/systemd/system/kvmd.service
+  register: pikvm_kvmd_unit_before
+
+- name: Install PiKVM packages
+  ansible.builtin.package:
+    name: "{{ pikvm_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create kvmd groups
+  ansible.builtin.group:
+    name: "{{ item }}"
+    system: true
+  loop:
+    - "{{ pikvm_user }}"
+    - kvmd-selfauth
+    - "{{ pikvm_nginx_user }}"
+    - "{{ pikvm_pst_user }}"
+
+- name: Create kvmd users
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    group: "{{ item.group }}"
+    groups: "{{ item.groups | default(omit) }}"
+    system: true
+    shell: /usr/sbin/nologin
+    home: /nonexistent
+    create_home: false
+  loop:
+    - name: "{{ pikvm_user }}"
+      group: "{{ pikvm_user }}"
+      groups: "{{ pikvm_user_groups | join(',') }}"
+    - name: "{{ pikvm_nginx_user }}"
+      group: "{{ pikvm_nginx_user }}"
+      groups: "{{ pikvm_user }}"
+    - name: "{{ pikvm_pst_user }}"
+      group: "{{ pikvm_pst_user }}"
+      groups: "{{ pikvm_user }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Create PiKVM directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner | default('root') }}"
+    group: "{{ item.group | default('root') }}"
+    mode: "{{ item.mode | default('0755') }}"
+  loop:
+    - path: /etc/kvmd
+    - path: /etc/kvmd/nginx
+    - path: /etc/kvmd/nginx/ssl
+    - path: /etc/kvmd/override.d
+    - path: /usr/lib/kvmd
+    - path: /usr/share/kvmd
+    - path: /var/lib/kvmd
+    - path: /var/lib/kvmd/msd
+      owner: "{{ pikvm_user }}"
+      group: "{{ pikvm_user }}"
+    - path: /var/lib/kvmd/pst
+      owner: "{{ pikvm_pst_user }}"
+      group: "{{ pikvm_pst_user }}"
+      mode: "1775"
+    - path: "{{ pikvm_src_dir }}"
+    - path: "{{ pikvm_lib_dir }}"
+
+- name: Install PiKVM runtime directories
+  ansible.builtin.copy:
+    src: tmpfiles.conf
+    dest: /etc/tmpfiles.d/kvmd.conf
+    owner: root
+    group: root
+    mode: "0644"
+  register: pikvm_tmpfiles
+
+- name: Create PiKVM runtime directories now
+  ansible.builtin.command:
+    cmd: systemd-tmpfiles --create /etc/tmpfiles.d/kvmd.conf
+  when: pikvm_tmpfiles is changed
+  changed_when: false
+
+- name: Install the kvmd udev rules
+  ansible.builtin.template:
+    src: 99-kvmd.rules.j2
+    dest: /etc/udev/rules.d/99-kvmd.rules
+    owner: root
+    group: root
+    mode: "0644"
+  register: pikvm_udev_rules
+
+- name: Reload udev rules
+  ansible.builtin.shell: udevadm control --reload-rules && udevadm trigger --subsystem-match=video4linux --subsystem-match=media
+  when: pikvm_udev_rules is changed
+  changed_when: false
+
+- name: Install the kvmd sudoers
+  ansible.builtin.template:
+    src: 99_kvmd.j2
+    dest: /etc/sudoers.d/99_kvmd
+    owner: root
+    group: root
+    mode: "0440"
+    validate: visudo -cf %s
+
+- name: Install the streamer scripts
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "{{ pikvm_lib_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - pipeline-setup.sh
+    - ustreamer-wrapper.sh
+  notify: Restart kvmd
+
+- name: Install ustreamer
+  ansible.builtin.include_tasks: ustreamer.yml
+
+- name: Install kvmd
+  ansible.builtin.include_tasks: kvmd.yml
+
+- name: Look for a USB device controller
+  ansible.builtin.find:
+    paths: /sys/class/udc
+    file_type: any
+    hidden: true
+  register: pikvm_otg_udc
+
+- name: Configure the OTG gadget
+  ansible.builtin.include_tasks: otg.yml
+  when: pikvm_hid_enabled | bool or pikvm_msd_enabled | bool
+
+- name: Remove the OTG gadget when it is disabled
+  ansible.builtin.include_tasks: otg-remove.yml
+  when: not (pikvm_hid_enabled | bool or pikvm_msd_enabled | bool)
+
+- name: Configure nginx
+  ansible.builtin.include_tasks: nginx.yml
+
+- name: Enable kvmd services
+  ansible.builtin.systemd_service:
+    name: "{{ item.name }}"
+    enabled: true
+    state: "{{ item.state }}"
+  loop:
+    - name: kvmd-pst.service
+      state: started
+    - name: kvmd.service
+      state: "{{ 'started' if pikvm_otg_udc.files | length > 0 else 'stopped' }}"
+    - name: kvmd-nginx.service
+      state: started

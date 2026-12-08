@@ -1,0 +1,12 @@
+{% if not pikvm_auth_enabled | bool %}
+kvmd:
+    auth:
+        enabled: false
+
+{% endif %}
+nginx:
+    http:
+        port: {{ pikvm_http_port }}
+    https:
+        enabled: {{ pikvm_https_enabled | bool | ternary('true', 'false') }}
+        port: {{ pikvm_https_port }}

@@ -1,0 +1,32 @@
+kvmd:
+    hid:
+        type: otg
+        noop: {{ (not pikvm_hid_enabled | bool) | ternary('true', 'false') }}
+
+    atx:
+        type: disabled
+
+    msd:
+        type: {{ (pikvm_msd_enabled | bool) | ternary('otg', 'disabled') }}
+
+    streamer:
+        quality: {{ pikvm_streamer_quality }}
+        desired_fps:
+            default: {{ pikvm_streamer_desired_fps }}
+        pre_start_cmd:
+            - "{{ pikvm_lib_dir }}/pipeline-setup.sh"
+        cmd:
+            - "{{ pikvm_lib_dir }}/ustreamer-wrapper.sh"
+            - "--persistent"
+            - "--quality={quality}"
+            - "--desired-fps={desired_fps}"
+            - "--drop-same-frames={{ pikvm_streamer_drop_same_frames }}"
+            - "--unix={unix}"
+            - "--unix-rm"
+            - "--unix-mode=0660"
+            - "--exit-on-parent-death"
+            - "--process-name-prefix={process_name_prefix}"
+            - "--notify-parent"
+            - "--no-log-colors"
+            - "--jpeg-sink=kvmd::ustreamer::jpeg"
+            - "--jpeg-sink-mode=0660"

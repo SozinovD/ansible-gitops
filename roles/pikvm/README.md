@@ -64,12 +64,25 @@ is kept.
 
 ## Known limitations and TODO
 
-- HID needs the USB-C OTG port in device mode. On the stock Zero 3W the
-  controller is `dr_mode = "otg"` with the fusb302 role switch on i2c3:
-  with the `radxa_i2c3` role (`rk3568-i2c3-m0`) fusb302 loses its bus, so
-  role detection stops working and the port stays in whatever mode it
-  booted in. `rk3568-dwc3-peripheral` forces device mode, so the port can
-  no longer be used as a USB host. Not tested on hardware.
+- HID needs the USB-C OTG port in device mode. The Zero 3W has two
+  USB-C ports: USB-C 1 is the USB 2.0 OTG port (`usbdrd_dwc3`,
+  `dr_mode = "otg"` with the fusb302 role switch on i2c3), USB-C 2 is the
+  USB 3.0 host port (`usbhost_dwc3`, always host). The
+  `rk3568-dwc3-peripheral` overlay changes only `usbdrd_dwc3`, so the HID
+  gadget (keyboard + mouse) is exposed on USB-C 1 and USB-C 2 keeps
+  working as a host. With the `radxa_i2c3` role (`rk3568-i2c3-m0`)
+  fusb302 loses its bus, so role detection stops working and the port
+  stays in whatever mode it booted in; the overlay makes the role
+  explicit, but the port can no longer be used as a USB host. Not tested
+  on hardware.
+- USB-C 1 is the only power input of the Zero 3W (Radxa docs; USB-C 2
+  does not power the board). With HID the board hangs off the USB port of
+  the controlled computer: the gadget declares `MaxPower 250` (250 mA),
+  a PC port gives 500 mA on USB 2.0 and more on USB 3.x, while Radxa
+  recommends a 5V/2A supply, so Wi-Fi plus capture may brown out. Either
+  trust the computer's port or feed 5V through GPIO pins 2/4; a board
+  powered separately and plugged into a computer over USB-C 1 at the
+  same time may backfeed 5V into the computer's port.
 - kvmd always loads the `otg` HID plugin (kvmd has no "disabled" HID
   type). With HID off it runs with `noop: true`, but still needs a UDC in
   `/sys/class/udc`; if the port is in host mode (a device plugged into the

@@ -94,18 +94,20 @@
         mode: "0644"
 
 - name: Find the installed kvmd OTG module
-  ansible.builtin.find:
-    paths: "{{ pikvm_kvmd_venv }}/lib"
-    patterns: "python*/site-packages/kvmd/apps/otg/__init__.py"
-    recurse: true
-  register: pikvm_kvmd_otg_module
+  ansible.builtin.command:
+    argv:
+      - "{{ pikvm_kvmd_venv }}/bin/python"
+      - -c
+      - "import os, kvmd.apps.otg; print(os.path.dirname(kvmd.apps.otg.__file__))"
+  register: pikvm_kvmd_otg_dir
+  changed_when: false
   check_mode: false
 
 - name: Skip the Raspberry Pi only LUN attribute in kvmd-otg
   ansible.builtin.patch:
     src: kvmd-otg-inquiry-string.patch
-    dest: "{{ pikvm_kvmd_otg_module.files[0].path }}"
-  when: pikvm_kvmd_otg_module.files | length > 0
+    dest: "{{ pikvm_kvmd_otg_dir.stdout }}/__init__.py"
+  when: pikvm_kvmd_otg_dir.rc == 0
 
 - name: Check the installed ustreamer Python module
   ansible.builtin.command:

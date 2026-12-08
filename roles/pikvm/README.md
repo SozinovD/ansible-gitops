@@ -72,7 +72,7 @@ full ISP crop and the full mainpath crop, 1920x1080 max).
   comes up without network, see `csi_hdmi_in`). When both are disabled the
   role removes the gadget: stops and deletes `kvmd-otg.service`, removes
   `/etc/modules-load.d/kvmd.conf` and the overlay from `overlays=` (a reboot
-  follows when the line changes).
+  follows when the line changes, the failsafe is armed for it too).
 
 Removal (`remove_roles`) stops and deletes the units, scripts, configs,
 the venv and the ustreamer binary, the users and groups, the gadget

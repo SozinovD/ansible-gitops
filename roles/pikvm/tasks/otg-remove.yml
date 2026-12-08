@@ -40,4 +40,14 @@
     owner: root
     group: root
     mode: "0644"
+  register: pikvm_otg_overlays_removed
   notify: Reboot for PiKVM OTG overlay
+
+- name: Arm the HDMI-in failsafe for the OTG reboot
+  ansible.builtin.include_role:
+    name: csi_hdmi_in
+    tasks_from: failsafe
+  when:
+    - pikvm_otg_overlays_removed is changed
+    - pikvm_reboot | bool
+    - csi_hdmi_in_failsafe | default(true) | bool

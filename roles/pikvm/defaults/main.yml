@@ -62,6 +62,7 @@ pikvm_packages:
   - libssl-dev
   - libsystemd-dev
   - libudev-dev
+  - libxkbcommon0
   - nginx
   - openssl
   - pkg-config

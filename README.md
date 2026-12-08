@@ -4,6 +4,29 @@ Self-managed configuration for Linux hosts (Debian, Ubuntu, Raspberry Pi OS,
 Armbian; amd64 or arm64) based on `ansible-pull`: each host pulls this repo
 on a schedule and applies `local.yml` to itself. No control server required.
 
+## This repository is public
+
+It contains roles and usage examples only: `examples/`, `*.example` files,
+role defaults and documentation. Nothing about a real setup belongs here —
+no hostnames, IP or MAC addresses, Wi-Fi SSIDs, user names, addresses or
+domains of a private infrastructure, its topology, device identifiers
+(serial numbers, chat or bot IDs), secrets or parts of them. Examples use
+placeholders (`example.com`, `192.0.2.x`, RFC 1918 ranges, `change-me`).
+The real configuration lives outside the repository, in three parts:
+
+1. **Roles** — this repository (or your fork): what a role does, its
+   defaults, nothing host-specific.
+2. **Host configuration** — a separate git repository, private on a public
+   forge or on a LAN git server: which hosts exist, which roles each one
+   runs, non-secret variables. The device syncs it on every run, see
+   [Host configuration repository](#host-configuration-repository).
+3. **Secrets** — a secrets store (OpenBao) read on every run, or, during
+   migration, `/etc/ansible-gitops/vars.yml` on the device, see
+   [Secrets store](#secrets-store).
+
+The settings that point a device at the last two (URLs, keys, the first
+credential) live only on the device, in `/etc/ansible-gitops/`.
+
 ## Supported targets
 
 Any Debian-based Linux host on amd64 or arm64: Debian, Ubuntu, Raspberry Pi
@@ -35,7 +58,10 @@ README — check it before adding them to a host.
    `./bootstrap.sh` from there, providing SSH access to the key.)
 
 `bootstrap.sh` will install ansible and git, run `local.yml` once, and install
-the systemd timer.
+the systemd timer. Device-local files for the first run are passed with
+`ROLES_FILE=... VARS_FILE=...` (installed as `/etc/ansible-gitops/roles.yml`
+and `vars.yml`, root-only), so the very first run already applies the host
+configuration repository and reads the secrets store — see below.
 
 ## How it works
 
@@ -48,20 +74,146 @@ the systemd timer.
   `/run/lock/ansible-gitops.lock` for the whole run and `bootstrap.sh` takes
   the same lock for its first run, so a timer run that elapses during the
   first run waits instead of applying `local.yml` concurrently.
-- Device-specific settings and roles: `host_vars/<hostname>.yml`
-  (see `host_vars/rpi-01.yml.example`), add roles for the device to
-  `extra_roles`. A device can also add roles locally without touching the
-  repo — see [Local roles](#local-roles).
+- Before the roles run, `local.yml` syncs the
+  [host configuration repository](#host-configuration-repository) (when the
+  device points at one), loads its `group_vars`/`host_vars`, then the
+  device-local `/etc/ansible-gitops/roles.yml` and `vars.yml`, then the
+  [secrets store](#secrets-store); the roles listed in `extra_roles` are
+  applied in order. `host_vars/` in this repository only holds an example
+  (`host_vars/rpi-01.yml.example`); a device can also add roles locally —
+  see [Local roles](#local-roles).
 - Role defaults (repo, branch, interval): `roles/ansible_pull/defaults/main.yml`,
-  can be overridden in `host_vars/<hostname>.yml`; the branch can also be set
+  can be overridden anywhere above them; the branch can also be set
   per device without a commit — see [Pull branch](#pull-branch).
+
+## Host configuration repository
+
+Which roles a host runs and with which variables is kept in a git
+repository of its own — the host configuration repository — separate from
+this one. It can be a private repository on a public forge or a repository
+on a git server that is only reachable from the LAN; the mechanism is the
+same. Every `ansible-pull` run syncs it before the roles are applied, so a
+push to that repository is the next configuration change of the host. It
+holds no secrets: those come from the secrets store.
+
+Layout — copy [`examples/host-config/`](examples/host-config/) as the
+starting point of your repository:
+
+```
+group_vars/all.yml        variables for every host
+group_vars/<group>.yml    variables for hosts listing <group> in host_groups
+host_vars/<hostname>.yml  variables and roles of one host (file name = hostname)
+requirements.yml          external roles used by the configuration (optional)
+```
+
+`host_vars/<hostname>.yml` is matched by the hostname. Besides any variable
+the roles read, it understands:
+
+| Key | Description |
+| --- | --- |
+| `host_groups` | groups whose `group_vars/<group>.yml` apply to the host, in order |
+| `extra_roles` | roles to apply, in order (repo roles, external roles by name) |
+| `remove_roles` | roles to remove (`tasks/remove.yml`), removal wins over `extra_roles` |
+| `ansible_pull_checkout` | branch of this repository the device pulls |
+
+### Pointing a device at it
+
+Everything is configured on the device only, in `/etc/ansible-gitops/roles.yml`
+(root-only, see [Local roles](#local-roles)):
+
+```yaml
+# /etc/ansible-gitops/roles.yml
+host_config_repo_url: https://git.example.com/me/ansible-hosts.git
+host_config_repo_version: main
+```
+
+`host_config_repo_version` is a branch, a tag or a commit reachable from a
+branch. Access to the repository (pick one):
+
+- anonymous — a repository readable without credentials (e.g. on a LAN git
+  server): the URL alone is enough;
+- SSH deploy key (as `bootstrap.sh` does for this repo): generate a
+  read-only key, add the `.pub` to the forge, put the private key on the
+  device as `host_config_ssh_key` (its content; it is stored root-only at
+  `host_config_ssh_key_path`), or point `host_config_ssh_key_path` at an
+  existing key, e.g. the `ansible-pull` deploy key
+  `/etc/ansible-pull/id_ed25519`. Use an `ssh:` URL:
+  `git@git.example.com:me/ansible-hosts.git`;
+- HTTPS token: `host_config_repo_token` (with `host_config_repo_user`). It
+  is stored in a root-only git credential store
+  (`host_config_credentials_file`) and never appears in the URL or in the
+  logs.
+
+The checkout lives in `/var/lib/ansible-gitops/host-config`, outside the
+`ansible-pull` checkout that is reset on every run. All variables are in
+[`roles/host_config/README.md`](roles/host_config/README.md).
+
+On a new device the two files are handed to `bootstrap.sh`, which installs
+them root-only before the first run:
+
+```yaml
+# roles.yml: where the configuration and the secrets come from (SSH key as content)
+host_config_repo_url: git@git.example.com:me/ansible-hosts.git
+host_config_ssh_key: |
+  -----BEGIN OPENSSH PRIVATE KEY-----
+  ...
+secrets_backend: openbao
+secrets_openbao_url: https://openbao.example.com:8200
+```
+
+```yaml
+# vars.yml: the one secret placed by hand (see "Secrets store")
+secrets_openbao_token: "hvs...."
+```
+
+```bash
+curl -fsSL -o bootstrap.sh https://raw.githubusercontent.com/SozinovD/ansible-gitops/main/bootstrap.sh
+ROLES_FILE=./roles.yml VARS_FILE=./vars.yml bash bootstrap.sh
+```
+
+An existing device gets the same two files written to
+`/etc/ansible-gitops/` by hand; the next `ansible-pull` run picks them up.
+
+### What wins over what
+
+Loaded in this order, a later source overrides an earlier one:
+
+1. role defaults;
+2. host configuration repository: `group_vars/all.yml`, then
+   `group_vars/<group>.yml` for each group of `host_groups` (a later group
+   overrides an earlier one), then `host_vars/<hostname>.yml`;
+3. `/etc/ansible-gitops/roles.yml` (every key except `extra_roles`,
+   `remove_roles`, `ansible_pull_checkout`; a key that `vars.yml` also
+   defines is left to `vars.yml`);
+4. `/etc/ansible-gitops/vars.yml`;
+5. secrets from the secrets store.
+
+`extra_roles` is merged instead of replaced: the `group_vars` lists (in
+group order), then the host file, then `roles.yml`; duplicates are skipped,
+so `group_vars/all.yml` can give every host its base roles.
+`remove_roles` is read from the host file and from `roles.yml`;
+`ansible_pull_checkout` from the host file, overridden by `roles.yml`.
+
+### When the repository is unreachable
+
+The device keeps the previous checkout and warns — the run continues with
+the configuration it already has. The very first run (no checkout yet)
+fails instead, and the next run retries. A host without a
+`host_vars/<hostname>.yml` gets only the group variables, with a warning;
+a group listed in `host_groups` without a `group_vars/<group>.yml` file is
+skipped with a warning.
 
 ## Variables and secrets
 
-Device variables and secrets (bot tokens, API keys) never live in this repo.
-Each device keeps them in `/etc/ansible-gitops/vars.yml` (root-only,
-`chmod 600`), which `local.yml` loads before applying roles — variables there
-override role defaults, so roles read them as ordinary Ansible vars:
+Device variables and secrets (bot tokens, API keys) never live in this repo
+nor in the host configuration repository. Each device keeps them in
+`/etc/ansible-gitops/vars.yml` (root-only, `chmod 600`), which `local.yml`
+loads before applying roles — variables there override role defaults, the
+host configuration repository and `roles.yml`, only secrets from the secrets
+store win over them, and roles read them as ordinary Ansible vars. Secrets
+proper should come from the [secrets store](#secrets-store); `vars.yml` is
+the place for the one credential that store needs and for devices that have
+not moved yet:
 
 ```yaml
 # /etc/ansible-gitops/vars.yml
@@ -90,12 +242,75 @@ file to `vars.yml` and from then on reads only `vars.yml`. While both files
 exist the run warns — merge anything missing into `vars.yml` and delete
 `secrets.yml`.
 
+## Secrets store
+
+Secrets come from a secrets store instead of a file on every device. The
+`secrets` role runs before every other role on each `ansible-pull` run,
+reads the secrets for the host and exposes every key as an ordinary
+variable — roles never know where a secret came from. Nothing is written
+to disk, every task that touches a secret value runs with `no_log`, and
+only key names are reported, never values.
+
+The backend is `secrets_backend`; its address, paths and the first
+credential are configured on the device only — settings in
+`/etc/ansible-gitops/roles.yml`, the credential in
+`/etc/ansible-gitops/vars.yml` (both root-only):
+
+```yaml
+# /etc/ansible-gitops/roles.yml
+secrets_backend: openbao
+secrets_openbao_url: https://openbao.example.com:8200
+secrets_openbao_auth_method: token
+```
+
+```yaml
+# /etc/ansible-gitops/vars.yml
+secrets_openbao_token: "hvs...."        # placed by hand, the one secret on the device
+```
+
+With OpenBao (or any Vault KV v2 compatible API) a path holds a map of
+variable names to values, e.g. `secret/ansible/<hostname>`:
+
+```bash
+bao kv put secret/ansible/host-01 portainer_telegram_bot_token="123456:ABC-DEF..." netbird_setup_key="..."
+```
+
+Several paths can be read (`secrets_openbao_paths`, default
+`ansible/<hostname>`), later ones override earlier ones — one shared path
+plus one per host is the usual split. Authentication: a `token` (use a
+periodic token or one with a policy limited to the host's paths),
+`userpass` or `approle`; the credential for the store is the only secret
+placed on the device by hand. When the store cannot be reached, a path is
+missing or access is denied, the run fails with the path and the HTTP
+status (never a value); `secrets_required: false` turns that into a
+warning and applies the configuration without those secrets. All
+variables: [`roles/secrets/README.md`](roles/secrets/README.md).
+
+Backends:
+
+- `file` (default) — the secrets live in `/etc/ansible-gitops/vars.yml`,
+  which `local.yml` loads. Devices set up before the secrets store keep
+  working unchanged; to migrate, move a variable to the store and set
+  `secrets_backend: openbao` on the device. A key present in both takes the
+  value from the store.
+- `openbao` — as described; works with HashiCorp Vault KV v1/v2 as well.
+- Any other store is one task file away:
+  `roles/secrets/tasks/backends/<name>.yml` sets the fact
+  `gitops_secrets` (a dict of variables, `no_log` on every task that
+  touches values) and the name goes into `secrets_backends` — that is the
+  whole contract for SOPS+age, Infisical, 1Password, GitLab or anything
+  else with an API.
+
+Secrets read from the store override every other source, `vars.yml`
+included.
+
 ## Local roles
 
-A device can extend its role list locally, without a commit to this repo:
-list extra roles in `/etc/ansible-gitops/roles.yml` (root-only, `chmod 600`).
-`local.yml` loads it before applying roles and appends them to
-`extra_roles` from `host_vars` (after the repo list, duplicates skipped):
+A device can extend its role list locally, without a commit to this repo or
+to the host configuration repository: list extra roles in
+`/etc/ansible-gitops/roles.yml` (root-only, `chmod 600`). `local.yml` loads
+it before applying roles and appends them to `extra_roles` from the
+`host_vars` files (after the repository lists, duplicates skipped):
 
 ```yaml
 # /etc/ansible-gitops/roles.yml
@@ -122,7 +337,8 @@ remove_roles:
 Variables for locally added roles can live in the same file or in
 `/etc/ansible-gitops/vars.yml` (besides `extra_roles`, `remove_roles` and
 `ansible_pull_checkout`, every key of `roles.yml` becomes a variable). A
-variable set in both files takes the value from `vars.yml`. Both files are
+variable set in both files takes the value from `vars.yml`; keys of
+`roles.yml` win over the host configuration repository. Both files are
 outside the repo and survive ansible-pull runs untouched. A sample:
 [`examples/roles.yml.example`](examples/roles.yml.example).
 
@@ -130,10 +346,11 @@ outside the repo and survive ansible-pull runs untouched. A sample:
 
 Roles from Ansible Galaxy or a git repository are declared in a
 requirements file (format of `ansible-galaxy`) and applied by name, like repo
-roles. Two files are read, both optional, missing files are skipped:
+roles. Three files are read, all optional, missing files are skipped:
 
-- `requirements.yml` in the repo — for roles referenced from
-  `host_vars/<hostname>.yml`;
+- `requirements.yml` in the repo — for roles referenced from `host_vars`;
+- `requirements.yml` in the root of the host configuration repository —
+  external roles used by that configuration, no commit to this repo needed;
 - `/etc/ansible-gitops/requirements.yml` on the device (root-only,
   `chmod 600`) — device-local roles without a commit, like
   [Local roles](#local-roles).
@@ -154,8 +371,9 @@ every run) before `extra_roles` are applied, and `ansible.cfg` adds that
 directory to `roles_path`. The install runs only when a requirements file
 changed since the last successful run, so a version bump in the file updates
 the roles on the next `ansible-pull`; an unchanged file costs nothing. Add
-the role to `extra_roles` (repo or `/etc/ansible-gitops/roles.yml`) by its
-name, its variables go to `host_vars`, `roles.yml` or `vars.yml`:
+the role to `extra_roles` (host configuration repository, public `host_vars`
+or `/etc/ansible-gitops/roles.yml`) by its name, its variables go to the
+`host_vars` files, `roles.yml` or `vars.yml`:
 
 ```yaml
 # /etc/ansible-gitops/roles.yml
@@ -184,11 +402,12 @@ locally, e.g. to test a feature branch before merging, with the same
 ansible_pull_checkout: my-feature-branch
 ```
 
-The value overrides `host_vars` and the role default and takes effect on the
-next `ansible-pull` run (the service unit is re-rendered). Remove the line to
-return to `main`. Note that the branch must contain `local.yml` and the roles
-it applies — switching to a branch that lacks a role listed in `extra_roles`
-fails the run until the branch is switched back.
+The value overrides the `host_vars` files and the role default and takes
+effect on the next `ansible-pull` run (the service unit is re-rendered).
+Remove the line to return to `main`. Note that the branch must contain
+`local.yml` and the roles it applies — switching to a branch that lacks a
+role listed in `extra_roles` fails the run until the branch is switched
+back.
 
 ## Diagnostics
 
@@ -229,6 +448,8 @@ assigned to the commit, so artifact and tag always match. Push a manual tag
 
 | Role | Purpose |
 | --- | --- |
+| [`secrets`](roles/secrets/) | secrets from a secrets store (OpenBao) or the device `vars.yml`, loaded as variables before every other role |
+| [`host_config`](roles/host_config/) | syncs the host configuration repository (`group_vars`/`host_vars`, role assignments) and loads it before the roles |
 | [`ansible_pull`](roles/ansible_pull/) | ansible + systemd timer for self-updates |
 | [`external_roles`](roles/external_roles/) | roles from Ansible Galaxy and git repositories, installed outside the checkout |
 | [`common`](roles/common/) | base packages, shell aliases, editor, fail2ban |
@@ -263,7 +484,10 @@ ansible.cfg                     roles_path with the directory of external roles
 requirements.yml                external roles for host_vars (optional, not in the repo by default)
 bootstrap.sh                    initial setup
 examples/                       sample /etc/ansible-gitops/vars.yml, roles.yml and requirements.yml
-host_vars/<hostname>.yml        per-device variables and list of roles
+examples/host-config/           skeleton of the host configuration repository
+host_vars/rpi-01.yml.example   per-device variables and list of roles (example only)
+roles/secrets/                  secrets from OpenBao or the device vars.yml, exposed as variables
+roles/host_config/              syncs and loads the host configuration repository
 roles/ansible_pull/             installs ansible, service, and the update timer
 roles/external_roles/           installs roles from Ansible Galaxy and git repositories
 roles/common/                   base packages, shell aliases, editor, fail2ban

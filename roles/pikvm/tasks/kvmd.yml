@@ -183,6 +183,15 @@
     group: "{{ pikvm_user }}"
     mode: "0600"
 
+- name: Create the kvmd htpasswd file
+  ansible.builtin.copy:
+    content: ""
+    dest: /etc/kvmd/htpasswd
+    force: false
+    owner: "{{ pikvm_user }}"
+    group: "{{ pikvm_user }}"
+    mode: "0600"
+
 - name: Set the Web UI password
   ansible.builtin.command:
     argv:

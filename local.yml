@@ -45,11 +45,11 @@
       when: gitops_local_roles_file.stat.exists
     - name: Merge local roles into extra_roles
       ansible.builtin.set_fact:
-        extra_roles: "{{ extra_roles | default([]) + (gitops_local_roles.extra_roles | default([]) | difference(extra_roles | default([]))) }}"
+        extra_roles: "{{ extra_roles | default([]) + (gitops_local_roles.extra_roles | default([]) | reject('in', extra_roles | default([])) | list) }}"
       when: gitops_local_roles_file.stat.exists
     - name: Merge local remove_roles
       ansible.builtin.set_fact:
-        remove_roles: "{{ (remove_roles | default([])) + (gitops_local_roles.remove_roles | default([]) | difference(remove_roles | default([]))) }}"
+        remove_roles: "{{ (remove_roles | default([])) + (gitops_local_roles.remove_roles | default([]) | reject('in', remove_roles | default([])) | list) }}"
       when: gitops_local_roles_file.stat.exists
     - name: Refuse the conflicting pikvm and radxa_i2c3 roles
       ansible.builtin.fail:

@@ -7,14 +7,14 @@
 - name: Read board device tree name
   ansible.builtin.command:
     cmd: "grep '^fdtfile=' {{ csi_hdmi_in_env_file }}"
-  register: csi_hdmi_in_fdtfile
+  register: csi_hdmi_in_current_fdtfile
   changed_when: false
   failed_when: false
   when: csi_hdmi_in_env.stat.exists
 
 - name: Detect Radxa Zero 3 on the vendor kernel
   ansible.builtin.set_fact:
-    csi_hdmi_in_supported: "{{ csi_hdmi_in_env.stat.exists and csi_hdmi_in_fdtfile.stdout is search(csi_hdmi_in_fdtfile) and ansible_kernel is search(csi_hdmi_in_kernel_pattern) }}"
+    csi_hdmi_in_supported: "{{ csi_hdmi_in_env.stat.exists and (csi_hdmi_in_current_fdtfile.stdout | default('')) is search(csi_hdmi_in_fdtfile) and ansible_kernel is search(csi_hdmi_in_kernel_pattern) }}"
 
 - name: Skip on unsupported boards
   ansible.builtin.debug:

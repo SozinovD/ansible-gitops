@@ -96,6 +96,9 @@
       owner: "{{ pikvm_pst_user }}"
       group: "{{ pikvm_pst_user }}"
       mode: "1775"
+    - path: "{{ pikvm_pst_dir }}/data"
+      owner: "{{ pikvm_pst_user }}"
+      group: "{{ pikvm_pst_user }}"
     - path: "{{ pikvm_src_dir }}"
     - path: "{{ pikvm_lib_dir }}"
 

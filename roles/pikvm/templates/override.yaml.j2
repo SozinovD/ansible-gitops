@@ -1,9 +1,12 @@
-{% if not pikvm_auth_enabled | bool %}
 kvmd:
+    pst:
+        server:
+            remount_cmd: ["/bin/true"]
+{% if not pikvm_auth_enabled | bool %}
     auth:
         enabled: false
-
 {% endif %}
+
 nginx:
     http:
         port: {{ pikvm_http_port }}

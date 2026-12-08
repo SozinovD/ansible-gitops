@@ -37,6 +37,12 @@
     state: restarted
   when: pikvm_kvmd_unit_before.stat.exists | default(false)
 
+- name: Restart kvmd-pst
+  ansible.builtin.systemd_service:
+    name: kvmd-pst.service
+    state: restarted
+  when: pikvm_kvmd_unit_before.stat.exists | default(false)
+
 - name: Restart kvmd-otg
   ansible.builtin.systemd_service:
     name: kvmd-otg.service

@@ -25,7 +25,7 @@ full ISP crop and the full mainpath crop, 1920x1080 max).
   `PIKVM_BOARD=radxa-zero3`).
 - Creates the `kvmd`, `kvmd-nginx` and `kvmd-pst` system users and groups,
   the udev rules (`/dev/kvmd-video` -> `rkisp_mainpath`, `/dev/media0`),
-  sudoers for the remount helpers, tmpfiles for `/run/kvmd`.
+  sudoers for the OTG remount helper, tmpfiles for `/run/kvmd`.
 - Streamer: kvmd runs it through `/usr/local/lib/pikvm/ustreamer-wrapper.sh`,
   which reads the HDMI mode written by the `pre_start_cmd` hook
   `/usr/local/lib/pikvm/pipeline-setup.sh` (the `hdmi-in-capture.sh`
@@ -45,14 +45,21 @@ full ISP crop and the full mainpath crop, 1920x1080 max).
   `pikvm_admin_password` (`/etc/ansible-gitops/vars.yml`), the password is
   only rewritten when it changed.
 - Managed overrides in `/etc/kvmd/override.d/50-ansible-gitops.yaml`
-  (HTTP/HTTPS ports, auth toggle); `/etc/kvmd/override.yaml` is the file
-  for manual overrides and is kept (installed once from the kvmd defaults).
+  (HTTP/HTTPS ports, auth toggle, the no-op PST remount below);
+  `/etc/kvmd/override.yaml` is the file for manual overrides and is kept
+  (installed once from the kvmd defaults).
 - Services: `kvmd-pst.service`, `kvmd.service`, `kvmd-nginx.service`
   (enabled and started; when no USB device controller exists yet, kvmd is
   enabled but waits for the reboot, see HID). `kvmd-pst` only starts with
   an `X-kvmd.pst-*` entry in `/etc/fstab` (a separate partition on the
   PiKVM OS), so the role registers `pikvm_pst_dir` there as a bind mount
-  of itself and mounts it.
+  of itself and mounts it. kvmd-pst remounts its storage read-only between
+  writes with `mount -o remount,<mode>` without `bind`, which on a bind
+  mount of the root filesystem turns the whole root filesystem read-only
+  (observed on boot: the failsafe could not disarm, ansible-pull could
+  not write), so the override points `kvmd.pst.server.remount_cmd` at
+  `/bin/true` and the role creates `pikvm_pst_dir/data` itself (the
+  upstream helper did that on its `rw` pass).
 - HID / mass storage (`pikvm_hid_enabled`, `pikvm_msd_enabled`, both
   `false` by default): adds the `rk3568-dwc3-peripheral` overlay to
   `overlays=` (space separated list, other entries kept), loads
@@ -113,9 +120,9 @@ is kept.
   with `pikvm_kvmd_version`/`pikvm_kvmd_checksum` or expect pip failures.
 - kvmd is installed once per version (stamp file in `/opt/pikvm/src`);
   changing `pikvm_kvmd_pip_packages` alone does not reinstall anything.
-- The `kvmd-helper-pst-remount` sudo rule is installed as upstream does,
-  on a writable rootfs it is never needed (PST remount is only for the
-  read-only PiKVM OS). The janus/media extras in `/usr/share/kvmd/extras`
+- The `kvmd-helper-pst-remount` sudo rule is not installed: the role
+  disables the PST remount (see above), on a writable rootfs it is never
+  needed. The janus/media extras in `/usr/share/kvmd/extras`
   define nginx upstreams to sockets that never exist here; nginx accepts
   them, the Web UI only uses them when Janus (WebRTC) is installed.
 - `kvmd-ipmi`, `kvmd-vnc`, `kvmd-janus`, `kvmd-watchdog`, `kvmd-oled` are

@@ -150,6 +150,7 @@
     mode: "0644"
   notify:
     - Restart kvmd
+    - Restart kvmd-pst
     - Restart kvmd-nginx
 
 - name: Deploy the user override file

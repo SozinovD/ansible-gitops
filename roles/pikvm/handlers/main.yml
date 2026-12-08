@@ -4,6 +4,7 @@
     daemon_reload: true
 
 - name: Reboot for PiKVM OTG overlay
+  listen: Reboot for PiKVM OTG overlay
   ansible.builtin.reboot:
     reboot_timeout: 600
   when:
@@ -11,6 +12,7 @@
     - ansible_connection | default('ssh') != 'local'
 
 - name: Schedule the reboot for PiKVM OTG overlay
+  listen: Reboot for PiKVM OTG overlay
   ansible.builtin.command:
     argv:
       - /usr/sbin/shutdown

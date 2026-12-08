@@ -68,7 +68,8 @@ the full story:
   `armbianEnv.txt` is saved as `armbianEnv.txt.bak-hdmi-in` and
   `hdmi-in-failsafe.timer` is armed: 3 minutes after the next boot without
   network it restores the backup and reboots; after a good boot it disarms
-  itself.
+  itself. `tasks/failsafe.yml` (the arming steps) is also included by the
+  `pikvm` role for the reboot after its OTG overlay change.
 
 The role reboots the host once when the boot config changes
 (`csi_hdmi_in_reboot: false` to reboot yourself; the failsafe stays armed

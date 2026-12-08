@@ -30,7 +30,7 @@ pikvm_auth_enabled: true
 pikvm_admin_user: admin
 pikvm_platform_model: v2
 pikvm_platform_board: radxa-zero3
-pikvm_hid_enabled: false
+pikvm_hid_enabled: true
 pikvm_msd_enabled: false
 pikvm_otg_overlay: rk3568-dwc3-peripheral
 pikvm_otg_overlay_dir: /boot/dtb/rockchip/overlay

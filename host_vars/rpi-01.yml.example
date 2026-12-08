@@ -17,7 +17,7 @@ extra_roles:
   # - cron
   # - proxmox_arm
   # - swap
-  # - radxa_i2c3
+  # - radxa_i2c3                     # conflicts with pikvm: local.yml refuses both
   # - csi_hdmi_in
   # - pikvm
 
@@ -109,7 +109,7 @@ extra_roles:
 # roles/pikvm/README.md)
 # pikvm_admin_user: admin
 # pikvm_https_enabled: false
-# pikvm_hid_enabled: true              # USB OTG keyboard/mouse, needs a reboot
+# pikvm_hid_enabled: false             # USB OTG keyboard/mouse is on by default, needs a reboot
 
 hermes_agent_env:
   HERMES_LOG_LEVEL: info

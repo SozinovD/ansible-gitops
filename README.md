@@ -108,8 +108,10 @@ The same file can also remove previously applied roles: list them under
 roles stop their containers and delete the compose directory; data volumes
 and data directories are kept and can be cleaned up manually. A role listed
 in `remove_roles` is also skipped by the apply step, so removal wins if a
-role appears in both lists. Roles without `tasks/remove.yml` only produce a
-warning — their artifacts stay untouched:
+role appears in both lists. Roles that cannot work together (`pikvm` and
+`radxa_i2c3` both claim the USB-C controller of the Radxa Zero 3) are
+refused by `local.yml` before anything changes. Roles without
+`tasks/remove.yml` only produce a warning — their artifacts stay untouched:
 
 ```yaml
 # /etc/ansible-gitops/roles.yml
@@ -239,7 +241,7 @@ assigned to the commit, so artifact and tag always match. Push a manual tag
 | [`pisugar`](roles/pisugar/) | PiSugar battery hat, low battery shutdown |
 | [`radxa_i2c3`](roles/radxa_i2c3/) | i2c3 on Zero 3 header pins 3/5 (Armbian overlay) |
 | [`csi_hdmi_in`](roles/csi_hdmi_in/) | TC358743 HDMI-in CSI adapter on Radxa Zero 3 (Armbian vendor kernel): overlay, patched module, EDID, capture helpers |
-| [`pikvm`](roles/pikvm/) | PiKVM (ustreamer + kvmd + Web UI) on the Radxa Zero 3 HDMI-in pipeline, optional USB OTG HID |
+| [`pikvm`](roles/pikvm/) | PiKVM (ustreamer + kvmd + Web UI) on the Radxa Zero 3 HDMI-in pipeline, USB OTG HID by default (not together with `radxa_i2c3`) |
 | [`wifi_hotspot`](roles/wifi_hotspot/) | Wi-Fi fallback hotspot with captive portal in docker |
 | [`wifi_stability`](roles/wifi_stability/) | watchdog + AIC8800 wifi freeze mitigations |
 | [`swap`](roles/swap/) | swap file on btrfs, ext4, xfs, f2fs, ... (NOCOW and own subvolume on btrfs) + Armbian zram as the first tier |

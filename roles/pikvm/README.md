@@ -60,18 +60,19 @@ full ISP crop and the full mainpath crop, 1920x1080 max).
   not write), so the override points the top-level `pst.remount_cmd` at
   `/bin/true` and the role creates `pikvm_pst_dir/data` itself (the
   upstream helper did that on its `rw` pass).
-- HID / mass storage (`pikvm_hid_enabled`, `pikvm_msd_enabled`, both
-  `false` by default): adds the `rk3568-dwc3-peripheral` overlay to
-  `overlays=` (space separated list, other entries kept), loads
-  `libcomposite`, `usb_f_hid`, `usb_f_mass_storage` at boot, installs and
-  enables `kvmd-otg.service` (the composite gadget), adds the
-  `/dev/kvmd-hid-*` udev symlinks, reboots once when the overlay line
-  changed (`pikvm_reboot: false` to reboot yourself; under ansible-pull
-  the reboot is scheduled with `shutdown -r +1`, see `csi_hdmi_in`). When
-  both are disabled the role removes the gadget: stops and deletes
-  `kvmd-otg.service`,
-  removes `/etc/modules-load.d/kvmd.conf` and the overlay from `overlays=`
-  (a reboot follows when the line changes).
+- HID / mass storage (`pikvm_hid_enabled` on by default, `pikvm_msd_enabled`
+  off): adds the `rk3568-dwc3-peripheral` overlay to `overlays=` (space
+  separated list, other entries kept), loads `libcomposite`, `usb_f_hid`,
+  `usb_f_mass_storage` at boot, installs and enables `kvmd-otg.service` (the
+  composite gadget), adds the `/dev/kvmd-hid-*` udev symlinks, reboots once
+  when the overlay line changed (`pikvm_reboot: false` to reboot yourself;
+  under ansible-pull the reboot is scheduled with `shutdown -r +1`, see
+  `csi_hdmi_in`) and arms the `csi_hdmi_in` failsafe for that reboot
+  (`hdmi-in-failsafe.timer` restores the boot config backup when the board
+  comes up without network, see `csi_hdmi_in`). When both are disabled the
+  role removes the gadget: stops and deletes `kvmd-otg.service`, removes
+  `/etc/modules-load.d/kvmd.conf` and the overlay from `overlays=` (a reboot
+  follows when the line changes).
 
 Removal (`remove_roles`) stops and deletes the units, scripts, configs,
 the venv and the ustreamer binary, the users and groups, the gadget
@@ -86,10 +87,11 @@ is kept.
   USB 3.0 host port (`usbhost_dwc3`, always host). The
   `rk3568-dwc3-peripheral` overlay changes only `usbdrd_dwc3`, so the HID
   gadget (keyboard + mouse) is exposed on USB-C 1 and USB-C 2 keeps
-  working as a host. With the `radxa_i2c3` role (`rk3568-i2c3-m0`)
-  fusb302 loses its bus, so role detection stops working and the port
-  stays in whatever mode it booted in; the overlay makes the role
-  explicit, but the port can no longer be used as a USB host. Tested on
+  working as a host. `radxa_i2c3` must not be combined with this role: its
+  `rk3568-i2c3-m0` overlay reroutes i2c3 from fusb302 to header pins 3/5,
+  the fusb302 driver can no longer reach the controller and the port loses
+  its role detection, so `local.yml` refuses to run when both roles are in
+  `extra_roles` (nothing is changed, keep only one of them). Tested on
   a Zero 3W (Armbian, kernel 6.1.172-vendor-rk35xx) against a NanoPi M4V2
   host on USB-C 1 (the same cable powers the board, USB-C 2 carries the
   USB 3.0 Ethernet adapter): after the reboot the gadget enumerates as
@@ -192,7 +194,7 @@ is kept.
 | `pikvm_admin_password` | required with auth | Web UI password, **vars.yml only** |
 | `pikvm_platform_model` | `v2` | `PIKVM_MODEL` in `/usr/lib/kvmd/platform` |
 | `pikvm_platform_board` | `radxa-zero3` | `PIKVM_BOARD` in the platform file |
-| `pikvm_hid_enabled` | `false` | USB OTG HID keyboard/mouse |
+| `pikvm_hid_enabled` | `true` | USB OTG HID keyboard/mouse |
 | `pikvm_msd_enabled` | `false` | USB OTG mass storage (virtual CD/flash) |
 | `pikvm_otg_overlay` | `rk3568-dwc3-peripheral` | overlay forcing USB device mode |
 | `pikvm_otg_overlay_dir` | `/boot/dtb/rockchip/overlay` | directory with `.dtbo` files |
@@ -213,7 +215,8 @@ is kept.
 ## Dependencies
 
 None declared. `csi_hdmi_in` must run before `pikvm` in `extra_roles`
-(the role fails otherwise); `radxa_i2c3` conflicts with USB OTG role
-switching, see the limitations above. Ports 80/443 must be free: the
+(the role fails otherwise); `radxa_i2c3` must not be combined with
+`pikvm` (`local.yml` fails before any change when both are listed, see the
+limitations above). Ports 80/443 must be free: the
 distro `nginx.service` is disabled, other web servers (`caddy` in docker)
 need other ports.

@@ -1,11 +1,11 @@
-kvmd:
-    pst:
-        server:
-            remount_cmd: ["/bin/true"]
 {% if not pikvm_auth_enabled | bool %}
+kvmd:
     auth:
         enabled: false
+
 {% endif %}
+pst:
+    remount_cmd: ["/bin/true"]
 
 nginx:
     http:

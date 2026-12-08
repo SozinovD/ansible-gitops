@@ -57,7 +57,7 @@ full ISP crop and the full mainpath crop, 1920x1080 max).
   writes with `mount -o remount,<mode>` without `bind`, which on a bind
   mount of the root filesystem turns the whole root filesystem read-only
   (observed on boot: the failsafe could not disarm, ansible-pull could
-  not write), so the override points `kvmd.pst.server.remount_cmd` at
+  not write), so the override points the top-level `pst.remount_cmd` at
   `/bin/true` and the role creates `pikvm_pst_dir/data` itself (the
   upstream helper did that on its `rw` pass).
 - HID / mass storage (`pikvm_hid_enabled`, `pikvm_msd_enabled`, both

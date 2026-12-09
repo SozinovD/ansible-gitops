@@ -1,0 +1,24 @@
+#!/bin/sh
+EDID="${1:-{{ csi_hdmi_in_install_dir }}/edid.hex}"
+SUB=""
+i=0
+while [ -z "$SUB" ] && [ $i -lt 30 ]; do
+  for f in /sys/class/video4linux/v4l-subdev*/name; do
+    if grep -q tc35874 "$f" 2>/dev/null; then SUB="/dev/$(basename "$(dirname "$f")")"; break; fi
+  done
+  [ -n "$SUB" ] || sleep 1
+  i=$((i + 1))
+done
+[ -n "$SUB" ] && [ -e "$SUB" ] || SUB=$(media-ctl -d /dev/media0 -p 2>/dev/null | grep -A3 "m00_b_tc35874x" | sed -n 's|.*device node name ||p' | head -1)
+[ -n "$SUB" ] || { echo "tc358743 subdev not found: is the {{ csi_hdmi_in_overlay }} overlay loaded and the tc358743 module bound? dmesg | grep -i tc35874"; exit 1; }
+DRV=$(basename "$(readlink -f /sys/bus/i2c/devices/2-000f/driver 2>/dev/null)")
+[ "$DRV" = "tc358743" ] || echo "WARNING: bridge bound to '$DRV' (expected upstream module tc358743)"
+echo "subdev: $SUB"
+v4l2-ctl -d "$SUB" --set-edid=file="$EDID" >/dev/null 2>&1
+sleep 1
+if ! v4l2-ctl -d "$SUB" --get-edid 2>/dev/null | grep -q "^00 ff ff ff ff ff ff 00"; then
+  echo "failed to set EDID from $EDID"; exit 1
+fi
+echo "EDID loaded: $EDID"
+v4l2-ctl -d "$SUB" --query-dv-timings 2>/dev/null | grep -E "Active|Pixelclock"
+v4l2-ctl -d "$SUB" --log-status 2>/dev/null | grep -E "Cable detected|TMDS|No video|Detected format" | sed 's/.*2-000f: //'

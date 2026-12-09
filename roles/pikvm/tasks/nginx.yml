@@ -1,0 +1,39 @@
+---
+- name: Install the kvmd nginx configs
+  ansible.builtin.copy:
+    src: "{{ pikvm_kvmd_src }}/configs/nginx/{{ item }}"
+    dest: "/etc/kvmd/nginx/{{ item }}"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ pikvm_nginx_config_files }}"
+  notify: Restart kvmd-nginx
+
+- name: Check the kvmd nginx certificate
+  ansible.builtin.stat:
+    path: /etc/kvmd/nginx/ssl/server.crt
+  register: pikvm_nginx_cert
+
+- name: Generate the kvmd nginx certificate
+  ansible.builtin.command:
+    cmd: kvmd-gencert --do-the-thing
+  when: not pikvm_nginx_cert.stat.exists
+
+- name: Stop the distro nginx
+  ansible.builtin.systemd_service:
+    name: nginx.service
+    state: stopped
+    enabled: false
+  failed_when: false
+
+- name: Install the kvmd nginx unit
+  ansible.builtin.template:
+    src: kvmd-nginx.service.j2
+    dest: /etc/systemd/system/kvmd-nginx.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd manager for PiKVM
+    - Restart kvmd-nginx

@@ -1,0 +1,35 @@
+#!/bin/sh
+N="${1:-1}"; DIR="$(cd "$(dirname "$0")" && pwd)"; P="${2:-$DIR/frame}"
+NOCONV=0; for a in "$@"; do [ "$a" = "--no-convert" ] && NOCONV=1; done
+SUB=""
+for f in /sys/class/video4linux/v4l-subdev*/name; do
+  if grep -q tc35874 "$f" 2>/dev/null; then SUB="/dev/$(basename "$(dirname "$f")")"; break; fi
+done
+[ -n "$SUB" ] || { echo "tc35874x subdev not found"; exit 1; }
+valid_size() { case "$1" in ""|0x0|*[!0-9x]*) return 1 ;; *) return 0 ;; esac; }
+W=$(v4l2-ctl -d "$SUB" --query-dv-timings 2>/dev/null | awk '/Active width/{w=$3} /Active height/{h=$3} END{print w"x"h}')
+valid_size "$W" || { echo "no HDMI signal (check source/cable; see hdmi-in-setup.sh)"; exit 1; }
+v4l2-ctl -d "$SUB" --set-dv-bt-timings query >/dev/null 2>&1
+sleep 1
+W2=$(v4l2-ctl -d "$SUB" --query-dv-timings 2>/dev/null | awk '/Active width/{w=$3} /Active height/{h=$3} END{print w"x"h}')
+valid_size "$W2" && W="$W2"
+echo "HDMI input: $W"
+ENT=$(media-ctl -d /dev/media0 -p 2>/dev/null | sed -n 's/^- entity [0-9]*: \(.*tc35874[3x] 2-000f\).*/\1/p' | head -1)
+[ -n "$ENT" ] || ENT="tc358743 2-000f"
+for e in "\"$ENT\":0" '"rockchip-csi2-dphy0":0' '"rkisp-csi-subdev":0' '"rkisp-isp-subdev":0'; do
+  media-ctl -d /dev/media0 -V "$e[fmt:UYVY8_2X8/$W]" >/dev/null || echo "WARN: media-ctl -V $e failed"
+done
+media-ctl -d /dev/media0 -V '"rkisp-isp-subdev":0[fmt:UYVY8_2X8/'"$W"' crop:(0,0)/'"$W"']' >/dev/null
+media-ctl -d /dev/media0 -V '"rkisp-isp-subdev":2[fmt:YUYV8_2X8/'"$W"' crop:(0,0)/'"$W"']' >/dev/null
+rm -f "${P}"*.nv12 "${P}"*.png
+v4l2-ctl -d /dev/video0 --set-fmt-video=width=${W%x*},height=${W#*x},pixelformat=NV12 >/dev/null 2>&1
+v4l2-ctl -d /dev/video0 --set-selection=target=crop,left=0,top=0,width=${W%x*},height=${W#*x} >/dev/null 2>&1
+C=$(v4l2-ctl -d /dev/video0 --get-selection=target=crop 2>/dev/null | sed -n 's/.*Width \([0-9]*\), Height \([0-9]*\).*/\1x\2/p')
+[ "$C" = "$W" ] || { echo "ERROR: mainpath crop is ${C:-unknown}, expected $W (capture would be zoomed/distorted)"; exit 1; }
+v4l2-ctl -d /dev/video0 --stream-mmap=4 --stream-skip=5 --stream-count="$N" --stream-to="${P}all.nv12" || exit 1
+[ "$NOCONV" = 1 ] && { echo "saved ${P}all.nv12 ($N frame(s), $W)"; exit 0; }
+i=0
+while [ $i -lt "$N" ]; do
+  python3 "$DIR/nv12topng.py" "${P}all.nv12" "${P}$i.png" "${W%x*}" "${W#*x}" "$i" && echo "saved ${P}$i.png (${W})"
+  i=$((i+1))
+done

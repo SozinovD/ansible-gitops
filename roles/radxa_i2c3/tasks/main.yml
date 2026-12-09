@@ -50,7 +50,7 @@
 
 - name: Compute the merged overlays list
   ansible.builtin.set_fact:
-    radxa_i2c3_merged: "{{ ((radxa_i2c3_current.stdout | default('') | regex_replace('^overlays=', '') | split(',')) + ([radxa_i2c3_overlay] | difference(radxa_i2c3_current.stdout | default('') | regex_replace('^overlays=', '') | split(',')))) | map('trim') | select | join(',') }}"
+    radxa_i2c3_merged: "{{ ((radxa_i2c3_current.stdout | default('') | regex_replace('^overlays=', '') | replace(',', ' ') | split(' ')) + ([radxa_i2c3_overlay] | difference(radxa_i2c3_current.stdout | default('') | regex_replace('^overlays=', '') | replace(',', ' ') | split(' ')))) | map('trim') | select | unique | join(' ') }}"
   when: radxa_i2c3_supported | default(false)
 
 - name: Enable the i2c3 header overlay

@@ -1,0 +1,118 @@
+---
+- name: Refuse the gadget without a USB device controller
+  ansible.builtin.debug:
+    msg: >-
+      No UDC in /sys/class/udc: the {{ pikvm_otg_overlay }} overlay is not
+      active yet, kvmd-otg and kvmd start after the reboot.
+  when: pikvm_otg_udc.files | length == 0
+
+- name: Check the OTG overlay file
+  ansible.builtin.stat:
+    path: "{{ pikvm_otg_overlay_dir }}/{{ pikvm_otg_overlay }}.dtbo"
+  register: pikvm_otg_dtbo
+
+- name: Refuse to continue without the OTG overlay
+  ansible.builtin.fail:
+    msg: >-
+      Overlay {{ pikvm_otg_overlay }} not found in {{ pikvm_otg_overlay_dir }}.
+      Install or reinstall the board dtb package (linux-dtb-vendor-rk35xx)
+      and re-run.
+  when: not pikvm_otg_dtbo.stat.exists
+
+- name: Read current overlays
+  ansible.builtin.command:
+    cmd: "grep '^overlays=' {{ pikvm_env_file }}"
+  register: pikvm_otg_current_overlays
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Compute the overlays line
+  ansible.builtin.set_fact:
+    pikvm_otg_overlays_line: "{{ (pikvm_otg_current_overlays.stdout | default('') | regex_replace('^overlays=', '') | replace(',', ' ') | split(' ') | map('trim') | select + [pikvm_otg_overlay]) | unique | join(' ') }}"
+  changed_when: false
+
+- name: Enable the OTG overlay
+  ansible.builtin.lineinfile:
+    path: "{{ pikvm_env_file }}"
+    regexp: "^overlays="
+    line: "overlays={{ pikvm_otg_overlays_line }}"
+    insertafter: EOF
+    owner: root
+    group: root
+    mode: "0644"
+  register: pikvm_otg_overlays_set
+  notify: Reboot for PiKVM OTG overlay
+
+- name: Arm the HDMI-in failsafe for the OTG reboot
+  ansible.builtin.include_role:
+    name: csi_hdmi_in
+    tasks_from: failsafe
+  when:
+    - pikvm_otg_overlays_set is changed
+    - pikvm_reboot | bool
+    - csi_hdmi_in_failsafe | default(true) | bool
+
+- name: Load the OTG kernel modules now
+  ansible.builtin.command:
+    cmd: modprobe -a {{ pikvm_otg_modules | join(' ') }}
+  changed_when: false
+  failed_when: false
+
+- name: Load the OTG kernel modules at boot
+  ansible.builtin.copy:
+    content: "{{ pikvm_otg_modules | join('\n') }}\n"
+    dest: /etc/modules-load.d/kvmd.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart kvmd-otg
+
+- name: Install the kvmd OTG unit
+  ansible.builtin.template:
+    src: kvmd-otg.service.j2
+    dest: /etc/systemd/system/kvmd-otg.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd manager for PiKVM
+    - Restart kvmd-otg
+
+- name: Check the kvmd OTG unit
+  ansible.builtin.stat:
+    path: /etc/systemd/system/kvmd-otg.service
+  register: pikvm_otg_unit_present
+
+- name: Check the kvmd OTG service
+  ansible.builtin.command:
+    cmd: systemctl is-active kvmd-otg.service
+  register: pikvm_otg_service
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: pikvm_otg_unit_present.stat.exists
+
+- name: Remove a leftover OTG gadget
+  ansible.builtin.include_tasks: otg-cleanup.yml
+  when:
+    - pikvm_otg_unit_present.stat.exists
+    - pikvm_otg_udc.files | length > 0
+    - pikvm_otg_service.stdout != 'active'
+
+- name: Enable the kvmd OTG service
+  ansible.builtin.systemd_service:
+    name: kvmd-otg.service
+    enabled: true
+    state: "{{ 'started' if pikvm_otg_udc.files | length > 0 else 'stopped' }}"
+    daemon_reload: true
+  register: pikvm_otg_enabled
+  when: pikvm_otg_unit_present.stat.exists
+
+- name: Restart kvmd after the OTG gadget was rebuilt
+  ansible.builtin.systemd_service:
+    name: kvmd.service
+    state: restarted
+  when:
+    - pikvm_otg_enabled is changed
+    - pikvm_kvmd_unit_before.stat.exists

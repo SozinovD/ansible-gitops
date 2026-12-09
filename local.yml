@@ -45,12 +45,27 @@
       when: gitops_local_roles_file.stat.exists
     - name: Merge local roles into extra_roles
       ansible.builtin.set_fact:
-        extra_roles: "{{ extra_roles | default([]) + (gitops_local_roles.extra_roles | default([]) | difference(extra_roles | default([]))) }}"
+        extra_roles: "{{ extra_roles | default([]) + (gitops_local_roles.extra_roles | default([]) | reject('in', extra_roles | default([])) | list) }}"
       when: gitops_local_roles_file.stat.exists
     - name: Merge local remove_roles
       ansible.builtin.set_fact:
-        remove_roles: "{{ (remove_roles | default([])) + (gitops_local_roles.remove_roles | default([]) | difference(remove_roles | default([]))) }}"
+        remove_roles: "{{ (remove_roles | default([])) + (gitops_local_roles.remove_roles | default([]) | reject('in', remove_roles | default([])) | list) }}"
       when: gitops_local_roles_file.stat.exists
+    - name: Refuse the conflicting pikvm and radxa_i2c3 roles
+      ansible.builtin.fail:
+        msg: >-
+          extra_roles lists both pikvm and radxa_i2c3, but they conflict on the Radxa Zero 3:
+          the rk3568-i2c3-m0 overlay of radxa_i2c3 reroutes i2c3 from the onboard fusb302
+          USB-C controller to header pins 3/5, so the USB-C port loses its role detection
+          while pikvm uses it as the OTG HID gadget (this counts even with
+          pikvm_hid_enabled false: HID can be switched on later). Decide which of the two roles you need,
+          keep only that one in extra_roles and re-run; nothing was changed. See
+          roles/pikvm/README.md and roles/radxa_i2c3/README.md.
+      vars:
+        gitops_applied_roles: "{{ extra_roles | default([]) | difference(remove_roles | default([])) }}"
+      when:
+        - "'pikvm' in gitops_applied_roles"
+        - "'radxa_i2c3' in gitops_applied_roles"
     - name: Override ansible-pull branch from local roles file
       ansible.builtin.set_fact:
         ansible_pull_checkout: "{{ gitops_local_roles.ansible_pull_checkout }}"

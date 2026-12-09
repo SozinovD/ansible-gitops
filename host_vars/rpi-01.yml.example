@@ -17,6 +17,9 @@ extra_roles:
   # - cron
   # - proxmox_arm
   # - swap
+  # - radxa_i2c3                     # conflicts with pikvm (even with HID off): local.yml refuses both
+  # - csi_hdmi_in
+  # - pikvm
 
 # common_packages:
 #   - vim
@@ -100,6 +103,14 @@ extra_roles:
 # swap_file_size: 8G                   # created in /swap/swapfile on btrfs, ext4, xfs, f2fs, ...
 # swap_file_priority: -2               # keep it below the zram priority (5)
 # swap_zram_algorithm: lz4             # zram compression type: lz4, zstd, lzo-rle, ...
+
+# pikvm: PiKVM on the Radxa Zero 3 HDMI-in pipeline, csi_hdmi_in must be
+# listed before it; the Web UI password lives in vars.yml (see
+# roles/pikvm/README.md)
+# pikvm_admin_user: admin
+# pikvm_https_enabled: false
+# pikvm_hid_enabled: false             # USB OTG keyboard/mouse is on by default, needs a reboot
+# pikvm_msd_enabled: true              # USB OTG mass storage (images in /var/lib/kvmd/msd, owner kvmd)
 
 hermes_agent_env:
   HERMES_LOG_LEVEL: info

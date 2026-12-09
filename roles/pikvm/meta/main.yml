@@ -1,0 +1,16 @@
+---
+galaxy_info:
+  author: SozinovD
+  description: PiKVM (ustreamer + kvmd + Web UI) on a Radxa Zero 3 with the TC358743 HDMI-in adapter, optional USB OTG HID
+  license: MIT
+  min_ansible_version: "2.14"
+  platforms:
+    - name: Debian
+      versions:
+        - bookworm
+        - trixie
+    - name: Ubuntu
+      versions:
+        - noble
+
+dependencies: []

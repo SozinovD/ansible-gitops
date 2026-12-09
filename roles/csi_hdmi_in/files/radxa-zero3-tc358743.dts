@@ -1,0 +1,188 @@
+/dts-v1/;
+/plugin/;
+
+/ {
+	metadata {
+		title = "Enable TC358743/TC358748 HDMI-in CSI adapter";
+		compatible = "radxa,zero3";
+		category = "camera";
+		exclusive = "csi2_dphy0";
+		description = "Enable Toshiba TC358743/TC358748 HDMI to CSI-2 adapter on the CSI connector (I2C2_M1, addr 0x0f).";
+	};
+
+	fragment@0 {
+		target-path = "/";
+
+		__overlay__ {
+			tc358743_clk: external-camera-clock-27m {
+				status = "okay";
+				compatible = "fixed-clock";
+				clock-frequency = <27000000>;
+				clock-output-names = "clk_tc358743_27m";
+				#clock-cells = <0>;
+			};
+
+			/* CSI pin 17 (CAM_IO0): camera power-enable / reset release, active high */
+			camera-pwdn-gpio {
+				status = "okay";
+				compatible = "regulator-fixed";
+				regulator-name = "camera_pwdn_gpio";
+				regulator-always-on;
+				regulator-boot-on;
+				enable-active-high;
+				gpio = <&gpio3 22 GPIO_ACTIVE_HIGH>;
+			};
+
+			/* CSI pin 18 (CAM_IO1): drive high like the Pi firmware does */
+			cam-io1-hog {
+				status = "okay";
+				compatible = "regulator-fixed";
+				regulator-name = "cam_io1_gpio";
+				regulator-always-on;
+				regulator-boot-on;
+				enable-active-high;
+				gpio = <&gpio4 7 GPIO_ACTIVE_HIGH>;
+			};
+		};
+	};
+
+	fragment@1 {
+		target = <&i2c2>;
+
+		__overlay__ {
+			status = "okay";
+			clock-frequency = <10000>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&i2c2m1_pullup>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			tc358743: hdmi-in@0f {
+				status = "okay";
+				compatible = "toshiba,tc358743";
+				reg = <0x0f>;
+				clocks = <&tc358743_clk>;
+				clock-names = "refclk";
+				rockchip,camera-module-index = <0>;
+				rockchip,camera-module-facing = "back";
+				rockchip,camera-module-name = "tc358743-hdmi-in";
+				rockchip,camera-module-lens-name = "default";
+
+				port {
+					hdmi_in_out: endpoint {
+						remote-endpoint = <&mipi_in_ucam0>;
+						data-lanes = <1 2>;
+						clock-lanes = <0>;
+						link-frequencies = /bits/ 64 <297000000>; /* bps/lane = 2 x link freq = 594 Mbps */
+					};
+				};
+			};
+		};
+	};
+
+	fragment@2 {
+		target = <&csi2_dphy_hw>;
+
+		__overlay__ {
+			status = "okay";
+		};
+	};
+
+	fragment@3 {
+		target = <&csi2_dphy0>;
+
+		__overlay__ {
+			status = "okay";
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				port@0 {
+					reg = <0>;
+					#address-cells = <1>;
+					#size-cells = <0>;
+
+					mipi_in_ucam0: endpoint@1 {
+						reg = <1>;
+						remote-endpoint = <&hdmi_in_out>;
+						data-lanes = <1 2>;
+					};
+				};
+
+				port@1 {
+					reg = <1>;
+					#address-cells = <1>;
+					#size-cells = <0>;
+
+					dphy0_out: endpoint@1 {
+						reg = <1>;
+						remote-endpoint = <&isp0_in>;
+					};
+				};
+			};
+		};
+	};
+
+	fragment@4 {
+		target = <&rkisp_vir0>;
+
+		__overlay__ {
+			status = "okay";
+
+			port {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				isp0_in: endpoint@0 {
+					reg = <0>;
+					remote-endpoint = <&dphy0_out>;
+				};
+			};
+		};
+	};
+
+	fragment@5 {
+		target = <&rkisp>;
+
+		__overlay__ {
+			status = "okay";
+		};
+	};
+
+	fragment@6 {
+		target = <&rkisp_mmu>;
+
+		__overlay__ {
+			status = "okay";
+		};
+	};
+
+	fragment@7 {
+		target = <&rkcif_mmu>;
+
+		__overlay__ {
+			status = "okay";
+		};
+	};
+
+	fragment@8 {
+		target = <&rkcif>;
+
+		__overlay__ {
+			status = "okay";
+		};
+	};
+
+	fragment@9 {
+		target = <&pinctrl>;
+
+		__overlay__ {
+			i2c2 {
+				i2c2m1_pullup: i2c2m1-pullup {
+					rockchip,pins = <4 12 1 &pcfg_pull_up>, <4 13 1 &pcfg_pull_up>;
+				};
+			};
+		};
+	};
+};

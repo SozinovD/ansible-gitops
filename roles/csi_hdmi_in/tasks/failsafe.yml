@@ -1,0 +1,20 @@
+---
+- name: Read the current boot id
+  ansible.builtin.slurp:
+    src: /proc/sys/kernel/random/boot_id
+  register: csi_hdmi_in_boot_id
+
+- name: Record the pending reboot
+  ansible.builtin.copy:
+    content: "{{ csi_hdmi_in_boot_id.content | b64decode }}"
+    dest: "{{ csi_hdmi_in_state_dir }}/pending-reboot"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Enable the failsafe timer
+  ansible.builtin.systemd_service:
+    name: hdmi-in-failsafe.timer
+    enabled: true
+    state: started
+    daemon_reload: true

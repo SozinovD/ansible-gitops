@@ -1,0 +1,9 @@
+[Unit]
+Description=Run hdmi-in failsafe {{ csi_hdmi_in_failsafe_delay }} after boot
+
+[Timer]
+OnBootSec={{ csi_hdmi_in_failsafe_delay }}
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

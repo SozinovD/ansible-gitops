@@ -1,0 +1,36 @@
+---
+- name: Check the installed ustreamer version
+  ansible.builtin.command:
+    cmd: "{{ pikvm_ustreamer_bin }} --version"
+  register: pikvm_ustreamer_installed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Install ustreamer
+  when: pikvm_ustreamer_installed.stdout | default('') | trim != pikvm_ustreamer_version
+  block:
+    - name: Download ustreamer
+      ansible.builtin.get_url:
+        url: "{{ pikvm_ustreamer_url }}"
+        dest: "{{ pikvm_src_dir }}/ustreamer-{{ pikvm_ustreamer_version }}.tar.gz"
+        checksum: "{{ pikvm_ustreamer_checksum }}"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Extract ustreamer
+      ansible.builtin.unarchive:
+        src: "{{ pikvm_src_dir }}/ustreamer-{{ pikvm_ustreamer_version }}.tar.gz"
+        dest: "{{ pikvm_src_dir }}"
+        remote_src: true
+
+    - name: Build ustreamer
+      ansible.builtin.command:
+        cmd: make WITH_GPIO=1 WITH_SYSTEMD=1
+        chdir: "{{ pikvm_src_dir }}/ustreamer-{{ pikvm_ustreamer_version }}"
+
+    - name: Install ustreamer
+      ansible.builtin.command:
+        cmd: make WITH_GPIO=1 WITH_SYSTEMD=1 install PREFIX=/usr
+        chdir: "{{ pikvm_src_dir }}/ustreamer-{{ pikvm_ustreamer_version }}"

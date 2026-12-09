@@ -1,0 +1,20 @@
+#!/bin/sh
+ENV_FILE="{{ csi_hdmi_in_env_file }}"
+BACKUP="{{ csi_hdmi_in_env_backup }}"
+MARKER="{{ csi_hdmi_in_state_dir }}/pending-reboot"
+disarm() {
+  systemctl disable --now hdmi-in-failsafe.timer >/dev/null 2>&1
+  rm -f "$MARKER"
+  systemctl daemon-reload
+}
+[ -f "$MARKER" ] || exit 0
+[ "$(cat "$MARKER")" = "$(cat /proc/sys/kernel/random/boot_id)" ] && exit 0
+if ip -4 addr show scope global | grep -q "inet " && { systemctl is-active ssh >/dev/null 2>&1 || systemctl is-active sshd >/dev/null 2>&1; }; then
+  echo "hdmi-in failsafe: network ok, disarming"
+  disarm
+  exit 0
+fi
+echo "hdmi-in failsafe: no network, restoring $BACKUP and rebooting"
+systemctl disable hdmi-in-failsafe.timer >/dev/null 2>&1
+cp -a "$BACKUP" "$ENV_FILE"
+reboot

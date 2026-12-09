@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+case "${1:-}" in
+  ro|rw) MODE="$1" ;;
+  *) echo "usage: $0 ro|rw" >&2; exit 2 ;;
+esac
+exec /bin/mount --options "remount,bind,$MODE" "{{ pikvm_msd_dir }}"

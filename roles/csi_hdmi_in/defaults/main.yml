@@ -1,0 +1,35 @@
+---
+csi_hdmi_in_install_dir: /opt/csi_hdmi-in
+csi_hdmi_in_state_dir: /var/lib/csi_hdmi-in
+csi_hdmi_in_overlay: radxa-zero3-tc358743
+csi_hdmi_in_overlays:
+  - rk3568-i2c2-m1
+  - radxa-zero3-tc358743
+csi_hdmi_in_extra_overlays: []
+csi_hdmi_in_overlays_dir: /boot/dtb/rockchip/overlay
+csi_hdmi_in_env_file: /boot/armbianEnv.txt
+csi_hdmi_in_env_backup: "{{ csi_hdmi_in_env_file }}.bak-hdmi-in"
+csi_hdmi_in_fdtfile: rk3566-radxa-zero3
+csi_hdmi_in_kernel_pattern: "-vendor-rk35xx$"
+csi_hdmi_in_initcall_blacklist:
+  - tc35874x_driver_init
+  - rkisp_clr_unready_dev
+  - rkcif_clr_unready_dev
+csi_hdmi_in_edid_vics: "34,4"
+csi_hdmi_in_module_path: /lib/modules/{{ ansible_kernel }}/kernel/drivers/media/i2c/tc358743.ko
+csi_hdmi_in_packages:
+  - cpp
+  - device-tree-compiler
+  - i2c-tools
+  - python3
+  - v4l-utils
+csi_hdmi_in_headers_package: linux-headers-vendor-rk35xx
+csi_hdmi_in_build_packages:
+  - bc
+  - bison
+  - build-essential
+  - flex
+csi_hdmi_in_reboot: true
+csi_hdmi_in_failsafe: true
+csi_hdmi_in_failsafe_delay: 3min
+csi_hdmi_in_failsafe_script: /usr/local/sbin/hdmi-in-failsafe.sh

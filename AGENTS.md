@@ -51,18 +51,18 @@ Communication with the user: concise, in Russian.
 - Local role list (`/etc/ansible-gitops/roles.yml`, optional on the device) is
   merged into `extra_roles` by a `set_fact` in `local.yml` pre_tasks:
   appended after the `host_vars` list, duplicates skipped, order preserved
-  (`+` and `| difference(...)`, not `| union(...)` — union shuffles order,
-  and role application order matters). The same file's `remove_roles` list is
-  merged the same way (host_vars override allowed). For every role in
-  `remove_roles` `local.yml` runs `roles/<name>/tasks/remove.yml` via
-  `include_role` (roles without that file are skipped with a warning) and
-  excludes them from the apply loop — removal wins when a role is in both
-  lists. New roles should ship `tasks/remove.yml` when they create
-  host-side artifacts; see the compose-deploy pattern above. An
-  `ansible_pull_checkout` key in that file overrides the branch the device
-  pulls (set_fact in the same pre_tasks, wins over `host_vars` and role
-  defaults). Every other key of `roles.yml` becomes a top-level variable
-  unless `vars.yml` already defines it.
+  (`+` and `| reject('in', ...) | list`; `| difference(...)` and
+  `| union(...)` are set based and shuffle the order, and role application
+  order matters). The same file's `remove_roles` list is merged the same
+  way (host_vars override allowed). For every role in `remove_roles`
+  `local.yml` runs `roles/<name>/tasks/remove.yml` via `include_role` (roles
+  without that file are skipped with a warning) and excludes them from the
+  apply loop — removal wins when a role is in both lists. New roles should
+  ship `tasks/remove.yml` when they create host-side artifacts; see the
+  compose-deploy pattern above. An `ansible_pull_checkout` key in that file
+  overrides the branch the device pulls (set_fact in the same pre_tasks,
+  wins over `host_vars` and role defaults). Every other key of `roles.yml`
+  becomes a top-level variable unless `vars.yml` already defines it.
 
 ## Adding a role: checklist
 

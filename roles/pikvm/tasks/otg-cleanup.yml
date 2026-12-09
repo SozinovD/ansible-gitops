@@ -1,0 +1,16 @@
+---
+- name: Remove a leftover OTG gadget
+  ansible.builtin.shell: |
+    set -u
+    G=/sys/kernel/config/usb_gadget/kvmd
+    [ -d "$G" ] || exit 0
+    [ -s "$G/UDC" ] && echo > "$G/UDC"
+    rm -f "$G"/configs/c.1/*.usb* "$G"/os_desc/c.1
+    rmdir "$G"/configs/c.1/strings/0x409 "$G"/configs/c.1/strings "$G"/configs/c.1 "$G"/configs 2>/dev/null
+    for f in "$G"/functions/*; do [ -d "$f" ] && rmdir "$f"; done
+    rmdir "$G/functions" "$G/strings/0x409" "$G/strings" "$G" 2>/dev/null
+    rm -f /run/kvmd/otg/*@meta.json
+    rmdir /run/kvmd/otg 2>/dev/null
+    [ -d "$G" ] && { echo "the gadget $G is still present" >&2; exit 1; }
+    exit 0
+  changed_when: false

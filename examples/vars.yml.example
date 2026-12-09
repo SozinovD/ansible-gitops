@@ -13,6 +13,9 @@ portainer_telegram_allowed_chat_ids: "123456789"
 # wifi_hotspot: AP password is device-local, keep it out of host_vars
 wifi_hotspot_ap_passphrase: "change-me"
 
+# pikvm: Web UI login (required when pikvm_auth_enabled is true, the default)
+pikvm_admin_password: "change-me"
+
 # netbird: peer setup key from the NetBird dashboard
 netbird_setup_key: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
 

@@ -1,0 +1,16 @@
+---
+galaxy_info:
+  author: SozinovD
+  description: TC358743/748/749 HDMI-in CSI adapter on Radxa Zero 3 (Armbian vendor kernel), overlay, patched module, EDID
+  license: MIT
+  min_ansible_version: "2.14"
+  platforms:
+    - name: Debian
+      versions:
+        - bookworm
+        - trixie
+    - name: Ubuntu
+      versions:
+        - noble
+
+dependencies: []

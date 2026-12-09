@@ -1,0 +1,30 @@
+#!/bin/sh
+MEDIA={{ pikvm_media_device }}
+DEV={{ pikvm_video_device }}
+SUB=""
+for f in /sys/class/video4linux/v4l-subdev*/name; do
+  if grep -q tc35874 "$f" 2>/dev/null; then SUB="/dev/$(basename "$(dirname "$f")")"; break; fi
+done
+[ -n "$SUB" ] && [ -e "$SUB" ] || SUB=$(media-ctl -d "$MEDIA" -p 2>/dev/null | grep -A3 "m00_b_tc35874x" | sed -n 's|.*device node name ||p' | head -1)
+[ -n "$SUB" ] || { echo "tc358743 subdev not found, leaving the pipeline as is"; exit 0; }
+valid_size() { case "$1" in ""|0x0|*[!0-9x]*) return 1 ;; *) return 0 ;; esac; }
+W=$(v4l2-ctl -d "$SUB" --query-dv-timings 2>/dev/null | awk '/Active width/{w=$3} /Active height/{h=$3} END{print w"x"h}')
+valid_size "$W" || { echo "no HDMI signal, leaving the pipeline as is"; exit 0; }
+v4l2-ctl -d "$SUB" --set-dv-bt-timings query >/dev/null 2>&1
+sleep 1
+W2=$(v4l2-ctl -d "$SUB" --query-dv-timings 2>/dev/null | awk '/Active width/{w=$3} /Active height/{h=$3} END{print w"x"h}')
+valid_size "$W2" && W="$W2"
+echo "HDMI input: $W"
+ENT=$(media-ctl -d "$MEDIA" -p 2>/dev/null | sed -n 's/^- entity [0-9]*: \(.*tc35874[3x] 2-000f\).*/\1/p' | head -1)
+[ -n "$ENT" ] || ENT="tc358743 2-000f"
+for e in "\"$ENT\":0" '"rockchip-csi2-dphy0":0' '"rkisp-csi-subdev":0' '"rkisp-isp-subdev":0'; do
+  media-ctl -d "$MEDIA" -V "$e[fmt:UYVY8_2X8/$W]" >/dev/null || echo "WARN: media-ctl -V $e failed"
+done
+media-ctl -d "$MEDIA" -V '"rkisp-isp-subdev":0[fmt:UYVY8_2X8/'"$W"' crop:(0,0)/'"$W"']' >/dev/null
+media-ctl -d "$MEDIA" -V '"rkisp-isp-subdev":2[fmt:{{ pikvm_streamer_mbus_code }}/'"$W"' crop:(0,0)/'"$W"']' >/dev/null
+v4l2-ctl -d "$DEV" --set-fmt-video=width=${W%x*},height=${W#*x},pixelformat={{ pikvm_streamer_format }} >/dev/null 2>&1 || { echo "ERROR: $DEV refused $W {{ pikvm_streamer_format }}, see v4l2-ctl -d $DEV --list-formats"; exit 1; }
+v4l2-ctl -d "$DEV" --set-selection=target=crop,left=0,top=0,width=${W%x*},height=${W#*x} >/dev/null 2>&1
+C=$(v4l2-ctl -d "$DEV" --get-selection=target=crop 2>/dev/null | sed -n 's/.*Width \([0-9]*\), Height \([0-9]*\).*/\1x\2/p')
+[ "$C" = "$W" ] || { echo "ERROR: mainpath crop is ${C:-unknown}, expected $W"; exit 1; }
+echo "$W" > /run/kvmd/pikvm-video-mode
+echo "pipeline configured for $W"

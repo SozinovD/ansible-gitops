@@ -1,0 +1,14 @@
+---
+- name: Stop the OTG gadget
+  ansible.builtin.systemd_service:
+    name: kvmd-otg.service
+    state: stopped
+  failed_when: false
+
+- name: Remove a leftover OTG gadget
+  ansible.builtin.include_tasks: otg-cleanup.yml
+
+- name: Start the OTG gadget
+  ansible.builtin.systemd_service:
+    name: kvmd-otg.service
+    state: started

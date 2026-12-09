@@ -1,0 +1,24 @@
+{% if not pikvm_auth_enabled | bool or pikvm_msd_enabled | bool %}
+kvmd:
+{% if not pikvm_auth_enabled | bool %}
+    auth:
+        enabled: false
+{% endif %}
+{% if pikvm_msd_enabled | bool %}
+    msd:
+        remount_cmd: {{ (["/usr/bin/sudo", "--non-interactive", pikvm_lib_dir ~ "/otgmsd-remount", "{mode}"] if pikvm_msd_readonly | bool else ["/bin/true"]) | tojson }}
+{% endif %}
+
+{% endif %}
+pst:
+    remount_cmd: ["/bin/true"]
+
+otg:
+    config: "PiKVM Composite Device"
+
+nginx:
+    http:
+        port: {{ pikvm_http_port }}
+    https:
+        enabled: {{ pikvm_https_enabled | bool | ternary('true', 'false') }}
+        port: {{ pikvm_https_port }}

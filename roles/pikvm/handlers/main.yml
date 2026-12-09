@@ -1,0 +1,52 @@
+---
+- name: Reload systemd manager for PiKVM
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Reboot for PiKVM OTG overlay
+  listen: Reboot for PiKVM OTG overlay
+  ansible.builtin.reboot:
+    reboot_timeout: 600
+  when:
+    - pikvm_reboot | bool
+    - ansible_connection | default('ssh') != 'local'
+
+- name: Schedule the reboot for PiKVM OTG overlay
+  listen: Reboot for PiKVM OTG overlay
+  ansible.builtin.command:
+    argv:
+      - /usr/sbin/shutdown
+      - -r
+      - +1
+      - pikvm: OTG overlay changed, rebooting
+  when:
+    - pikvm_reboot | bool
+    - ansible_connection | default('ssh') == 'local'
+
+- name: Restart kvmd-otg
+  ansible.builtin.include_tasks: otg-restart.yml
+  when:
+    - pikvm_kvmd_unit_before.stat.exists | default(false)
+    - pikvm_otg_unit_present.stat.exists | default(false)
+    - pikvm_otg_udc.files | default([]) | length > 0
+
+- name: Restart kvmd
+  ansible.builtin.systemd_service:
+    name: kvmd.service
+    state: restarted
+  when:
+    - pikvm_kvmd_unit_before.stat.exists | default(false)
+    - pikvm_otg_udc.files | default([]) | length > 0
+
+- name: Restart kvmd-nginx
+  ansible.builtin.systemd_service:
+    name: kvmd-nginx.service
+    state: restarted
+  when: pikvm_kvmd_unit_before.stat.exists | default(false)
+
+- name: Restart kvmd-pst
+  ansible.builtin.systemd_service:
+    name: kvmd-pst.service
+    state: restarted
+  when: pikvm_kvmd_unit_before.stat.exists | default(false)
+

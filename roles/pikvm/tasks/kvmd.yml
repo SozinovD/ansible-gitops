@@ -1,0 +1,315 @@
+---
+- name: Check the installed kvmd version
+  ansible.builtin.stat:
+    path: "{{ pikvm_src_dir }}/.kvmd-installed-{{ pikvm_kvmd_version }}"
+  register: pikvm_kvmd_stamp
+
+- name: Install kvmd
+  when: not pikvm_kvmd_stamp.stat.exists
+  block:
+    - name: Download kvmd
+      ansible.builtin.get_url:
+        url: "{{ pikvm_kvmd_url }}"
+        dest: "{{ pikvm_src_dir }}/kvmd-{{ pikvm_kvmd_version }}.tar.gz"
+        checksum: "{{ pikvm_kvmd_checksum }}"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Extract kvmd
+      ansible.builtin.unarchive:
+        src: "{{ pikvm_src_dir }}/kvmd-{{ pikvm_kvmd_version }}.tar.gz"
+        dest: "{{ pikvm_src_dir }}"
+        remote_src: true
+
+    - name: Create the kvmd virtual environment
+      ansible.builtin.command:
+        cmd: python3 -m venv {{ pikvm_kvmd_venv }}
+        creates: "{{ pikvm_kvmd_venv }}/bin/python"
+
+    - name: Upgrade pip in the kvmd virtual environment
+      ansible.builtin.command:
+        cmd: "{{ pikvm_kvmd_venv }}/bin/pip install --no-cache-dir --upgrade pip"
+      changed_when: false
+
+    - name: Install kvmd dependencies
+      ansible.builtin.command:
+        argv: "{{ [pikvm_kvmd_venv ~ '/bin/pip', 'install', '--no-cache-dir'] + pikvm_kvmd_pip_packages }}"
+
+    - name: Install kvmd
+      ansible.builtin.command:
+        cmd: "{{ pikvm_kvmd_venv }}/bin/pip install --no-cache-dir --no-deps {{ pikvm_kvmd_src }}"
+
+    - name: Remove the previous kvmd data files
+      ansible.builtin.file:
+        path: "/usr/share/kvmd/{{ item }}"
+        state: absent
+      loop:
+        - web
+        - hid
+        - switch
+        - extras
+        - keymaps
+        - configs.default
+
+    - name: Copy kvmd data files
+      ansible.builtin.command:
+        cmd: cp -a {{ pikvm_kvmd_src }}/{{ item.src }} /usr/share/kvmd/{{ item.dest }}
+      loop:
+        - src: web
+          dest: web
+        - src: hid
+          dest: hid
+        - src: switch
+          dest: switch
+        - src: extras
+          dest: extras
+        - src: contrib/keymaps
+          dest: keymaps
+        - src: configs
+          dest: configs.default
+      loop_control:
+        label: "{{ item.dest }}"
+
+    - name: Remove the web page templates
+      ansible.builtin.command:
+        cmd: find /usr/share/kvmd/web -name *.pug -delete
+      changed_when: false
+
+    - name: Install the certificate generator
+      ansible.builtin.copy:
+        src: "{{ pikvm_kvmd_src }}/scripts/kvmd-gencert"
+        dest: /usr/bin/kvmd-gencert
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Record the installed kvmd version
+      ansible.builtin.file:
+        path: "{{ pikvm_src_dir }}/.kvmd-installed-{{ pikvm_kvmd_version }}"
+        state: touch
+        owner: root
+        group: root
+        mode: "0644"
+
+- name: Find the installed kvmd OTG module
+  ansible.builtin.command:
+    argv:
+      - "{{ pikvm_kvmd_venv }}/bin/python"
+      - -c
+      - "import os, kvmd.apps.otg; print(os.path.dirname(kvmd.apps.otg.__file__))"
+  register: pikvm_kvmd_otg_dir
+  changed_when: false
+  check_mode: false
+
+- name: Skip the Raspberry Pi only LUN attribute in kvmd-otg
+  ansible.builtin.patch:
+    src: kvmd-otg-inquiry-string.patch
+    dest: "{{ pikvm_kvmd_otg_dir.stdout }}/__init__.py"
+  when: pikvm_kvmd_otg_dir.rc == 0
+
+- name: Find the installed kvmd mass storage module
+  ansible.builtin.command:
+    argv:
+      - "{{ pikvm_kvmd_venv }}/bin/python"
+      - -c
+      - "import os, kvmd.plugins.msd.otg; print(os.path.dirname(kvmd.plugins.msd.otg.__file__))"
+  register: pikvm_kvmd_msd_dir
+  changed_when: false
+  check_mode: false
+
+- name: Let kvmd see the bind mounted mass storage
+  ansible.builtin.patch:
+    src: kvmd-msd-bind-mount.patch
+    dest: "{{ pikvm_kvmd_msd_dir.stdout }}/storage.py"
+  when: pikvm_kvmd_msd_dir.rc == 0
+  notify: Restart kvmd
+
+- name: Check the installed ustreamer Python module
+  ansible.builtin.command:
+    argv:
+      - "{{ pikvm_kvmd_venv }}/bin/python"
+      - -c
+      - "import ustreamer; print(ustreamer.__version__)"
+  register: pikvm_ustreamer_module
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Install the ustreamer Python module
+  ansible.builtin.command:
+    argv:
+      - "{{ pikvm_kvmd_venv }}/bin/pip"
+      - install
+      - --no-cache-dir
+      - --no-deps
+      - "{{ pikvm_src_dir }}/ustreamer-{{ pikvm_ustreamer_version }}/python"
+  when: pikvm_ustreamer_module.stdout | default('') | trim != pikvm_ustreamer_version
+
+- name: Link the kvmd console scripts
+  ansible.builtin.file:
+    src: "{{ pikvm_kvmd_venv }}/bin/{{ item }}"
+    dest: "/usr/bin/{{ item }}"
+    state: link
+    force: true
+  loop: "{{ pikvm_kvmd_console_scripts }}"
+
+- name: Deploy the kvmd platform config
+  ansible.builtin.template:
+    src: main.yaml.j2
+    dest: /usr/lib/kvmd/main.yaml
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Restart kvmd-otg
+    - Restart kvmd
+    - Restart kvmd-nginx
+
+- name: Deploy the kvmd platform file
+  ansible.builtin.template:
+    src: platform.j2
+    dest: /usr/lib/kvmd/platform
+    owner: root
+    group: root
+    mode: "0444"
+
+- name: Deploy the managed kvmd overrides
+  ansible.builtin.template:
+    src: override.yaml.j2
+    dest: /etc/kvmd/override.d/50-ansible-gitops.yaml
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Restart kvmd
+    - Restart kvmd-pst
+    - Restart kvmd-nginx
+
+- name: Deploy the user override file
+  ansible.builtin.copy:
+    src: "{{ pikvm_kvmd_src }}/configs/kvmd/override.yaml"
+    dest: /etc/kvmd/override.yaml
+    remote_src: true
+    force: false
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Deploy the kvmd info file
+  ansible.builtin.copy:
+    src: "{{ pikvm_kvmd_src }}/configs/kvmd/meta.yaml"
+    dest: /etc/kvmd/meta.yaml
+    remote_src: true
+    force: false
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Deploy the kvmd web style
+  ansible.builtin.copy:
+    src: "{{ pikvm_kvmd_src }}/configs/kvmd/web.css"
+    dest: /etc/kvmd/web.css
+    remote_src: true
+    force: false
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Deploy the kvmd service passwords
+  ansible.builtin.copy:
+    src: "{{ pikvm_kvmd_src }}/configs/kvmd/{{ item }}"
+    dest: "/etc/kvmd/{{ item }}"
+    remote_src: true
+    force: false
+    owner: "{{ pikvm_user }}"
+    group: "{{ pikvm_user }}"
+    mode: "0600"
+  loop:
+    - ipmipasswd
+    - vncpasswd
+
+- name: Create the kvmd TOTP secret
+  ansible.builtin.copy:
+    content: ""
+    dest: /etc/kvmd/totp.secret
+    force: false
+    owner: "{{ pikvm_user }}"
+    group: "{{ pikvm_user }}"
+    mode: "0600"
+
+- name: Create the kvmd htpasswd file
+  ansible.builtin.copy:
+    content: ""
+    dest: /etc/kvmd/htpasswd
+    force: false
+    owner: "{{ pikvm_user }}"
+    group: "{{ pikvm_user }}"
+    mode: "0600"
+
+- name: Set the Web UI password
+  ansible.builtin.command:
+    argv:
+      - "{{ pikvm_kvmd_venv }}/bin/python"
+      - -c
+      - |
+        import sys
+        from kvmd.crypto import KvmdHtpasswdFile
+        path, user, password = sys.argv[1:4]
+        ht = KvmdHtpasswdFile(path)
+        try:
+            if ht.check_password(user, password):
+                print("unchanged")
+                sys.exit(0)
+        except Exception:
+            pass
+        ht.set_password(user, password)
+        ht.save()
+        print("updated")
+      - /etc/kvmd/htpasswd
+      - "{{ pikvm_admin_user }}"
+      - "{{ pikvm_admin_password }}"
+  register: pikvm_htpasswd
+  changed_when: "'updated' in pikvm_htpasswd.stdout"
+  no_log: true
+  when: pikvm_auth_enabled | bool
+
+- name: Restrict the kvmd htpasswd file
+  ansible.builtin.file:
+    path: /etc/kvmd/htpasswd
+    owner: "{{ pikvm_user }}"
+    group: "{{ pikvm_user }}"
+    mode: "0600"
+  when: pikvm_auth_enabled | bool
+
+- name: Install the kvmd units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - kvmd.service
+    - kvmd-pst.service
+  notify: Reload systemd manager for PiKVM
+
+- name: Create the kvmd drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/kvmd.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Order kvmd after the HDMI-in EDID service
+  ansible.builtin.template:
+    src: kvmd-hdmi-in.conf.j2
+    dest: /etc/systemd/system/kvmd.service.d/hdmi-in.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd manager for PiKVM
+    - Restart kvmd

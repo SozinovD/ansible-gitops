@@ -1,0 +1,11 @@
+[Unit]
+Description=TC358743 HDMI-in: load EDID (Radxa Zero 3)
+After=systemd-modules-load.service
+
+[Service]
+Type=oneshot
+ExecStart={{ csi_hdmi_in_install_dir }}/hdmi-in-setup.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

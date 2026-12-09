@@ -1,0 +1,24 @@
+---
+- name: Reload systemd manager for HDMI-in
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Reboot for HDMI-in boot config
+  listen: Reboot for HDMI-in boot config
+  ansible.builtin.reboot:
+    reboot_timeout: 600
+  when:
+    - csi_hdmi_in_reboot | bool
+    - ansible_connection | default('ssh') != 'local'
+
+- name: Schedule the reboot for HDMI-in boot config
+  listen: Reboot for HDMI-in boot config
+  ansible.builtin.command:
+    argv:
+      - /usr/sbin/shutdown
+      - -r
+      - +1
+      - csi_hdmi_in: boot configuration changed, rebooting
+  when:
+    - csi_hdmi_in_reboot | bool
+    - ansible_connection | default('ssh') == 'local'

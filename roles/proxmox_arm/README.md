@@ -107,10 +107,10 @@ extra_roles:
   - proxmox_arm
 
 proxmox_arm_bridge_ports: [eth0]
-proxmox_arm_bridge_address: 192.168.1.10/24
-proxmox_arm_bridge_gateway: 192.168.1.1
+proxmox_arm_bridge_address: 192.0.2.10/24
+proxmox_arm_bridge_gateway: 192.0.2.1
 proxmox_arm_dns:
-  - 192.168.1.1
+  - 192.0.2.1
 ```
 
 The same address the host has today keeps SSH and the web UI reachable

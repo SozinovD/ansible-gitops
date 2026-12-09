@@ -1,7 +1,7 @@
 ---
 # Lives on the device as /etc/ansible-gitops/roles.yml (root-only, chmod 600).
-# Roles listed here are appended to extra_roles from
-# host_vars/<hostname>.yml (after the repo list, duplicates skipped).
+# Roles listed here are appended to extra_roles from the host configuration
+# repository and host_vars (after their lists, duplicates skipped).
 
 extra_roles:
   - wifi_hotspot
@@ -14,8 +14,33 @@ extra_roles:
 # remove_roles:
 #   - portainer
 
+# Host configuration repository (see roles/host_config/README.md): the git
+# repository with the group_vars/host_vars and role lists of the devices. It is
+# synced to /var/lib/ansible-gitops/host-config on every run and follows
+# host_config_repo_version (a branch, a tag or a commit).
+# host_config_repo_url: git@git.example.com:me/ansible-hosts.git
+# host_config_repo_version: main
+# SSH access: the private key as content (stored root-only at
+# host_config_ssh_key_path), or an existing key at that path, e.g. the
+# ansible-pull deploy key /etc/ansible-pull/id_ed25519:
+# host_config_ssh_key: |
+#   -----BEGIN OPENSSH PRIVATE KEY-----
+#   ...
+# HTTPS access instead of SSH: the token is kept in a root-only git credential
+# store and never appears in the URL or in the logs.
+# host_config_repo_url: https://git.example.com/me/ansible-hosts.git
+# host_config_repo_user: me
+# host_config_repo_token: "change-me"
+
+# Secrets store (see roles/secrets/README.md): openbao reads the secrets of
+# this host on every run; the credential itself lives in vars.yml.
+# secrets_backend: openbao
+# secrets_openbao_url: https://openbao.example.com:8200
+# secrets_openbao_auth_method: token
+
 # Variables for locally added roles can live here or in vars.yml; a variable
-# set in both files takes the value from vars.yml:
+# set in both files takes the value from vars.yml, and wins over the same
+# variable in the host configuration repository:
 # wifi_hotspot_interface: mlan0
 # wifi_hotspot_ap_ssid: my-hotspot
 

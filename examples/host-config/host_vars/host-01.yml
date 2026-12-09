@@ -1,0 +1,6 @@
+---
+host_groups:
+  - servers
+
+extra_roles:
+  - swap

@@ -43,6 +43,22 @@
         file: /etc/ansible-gitops/roles.yml
         name: gitops_local_roles
       when: gitops_local_roles_file.stat.exists
+    - name: Expose local role variables
+      ansible.builtin.set_fact:
+        "{{ item.key }}": "{{ item.value }}"
+      loop: "{{ gitops_local_roles | dict2items | rejectattr('key', 'in', ['extra_roles', 'remove_roles', 'ansible_pull_checkout']) | list }}"
+      loop_control:
+        label: "{{ item.key }}"
+      when:
+        - gitops_local_roles_file.stat.exists
+        - item.key not in (hostvars[inventory_hostname] | list)
+    - name: Load the host configuration repository
+      ansible.builtin.include_role:
+        name: host_config
+    - name: Reload host variables over the host configuration
+      ansible.builtin.include_vars:
+        file: /etc/ansible-gitops/vars.yml
+      when: gitops_vars_file.stat.exists or gitops_legacy_secrets_file.stat.exists
     - name: Merge local roles into extra_roles
       ansible.builtin.set_fact:
         extra_roles: "{{ extra_roles | default([]) + (gitops_local_roles.extra_roles | default([]) | reject('in', extra_roles | default([])) | list) }}"
@@ -73,16 +89,8 @@
         - gitops_local_roles_file.stat.exists
         - gitops_local_roles.ansible_pull_checkout is defined
         - gitops_local_roles.ansible_pull_checkout | length > 0
-    - name: Expose local role variables
-      ansible.builtin.set_fact:
-        "{{ item.key }}": "{{ item.value }}"
-      loop: "{{ gitops_local_roles | dict2items | rejectattr('key', 'in', ['extra_roles', 'remove_roles', 'ansible_pull_checkout']) | list }}"
-      loop_control:
-        label: "{{ item.key }}"
-      when:
-        - gitops_local_roles_file.stat.exists
-        - item.key not in (hostvars[inventory_hostname] | list)
   roles:
+    - role: secrets
     - role: ansible_pull
     - role: external_roles
   tasks:

@@ -57,7 +57,8 @@
           extra_roles lists both pikvm and radxa_i2c3, but they conflict on the Radxa Zero 3:
           the rk3568-i2c3-m0 overlay of radxa_i2c3 reroutes i2c3 from the onboard fusb302
           USB-C controller to header pins 3/5, so the USB-C port loses its role detection
-          while pikvm uses it as the OTG HID gadget. Decide which of the two roles you need,
+          while pikvm uses it as the OTG HID gadget (this counts even with
+          pikvm_hid_enabled false: HID can be switched on later). Decide which of the two roles you need,
           keep only that one in extra_roles and re-run; nothing was changed. See
           roles/pikvm/README.md and roles/radxa_i2c3/README.md.
       vars:

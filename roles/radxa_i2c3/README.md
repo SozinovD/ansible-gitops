@@ -20,7 +20,10 @@ reachable, so USB-C role detection stops working (power input and the
 USB-C 2 host port are not affected). This makes the role incompatible with
 `pikvm`, whose HID gadget uses the USB-C OTG port: `local.yml` refuses to
 run when both roles are in `extra_roles` in any order, before anything is
-changed, so keep only the one you need. For new I2C devices prefer pins
+changed, so keep only the one you need. The check does not depend on
+`pikvm_hid_enabled`: HID can be switched on later with one line in
+`roles.yml`, so the pair is refused even while HID is off. For new I2C
+devices prefer pins
 27/28 (i2c4, `rk3568-i2c4-m0` overlay) which has no such conflict.
 
 ## What it does

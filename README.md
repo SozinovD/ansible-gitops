@@ -199,6 +199,11 @@ sudo systemctl start ansible-pull.service  # run right now
 journalctl -u ansible-pull.service -f   # logs
 ```
 
+The journal is volatile by default (Armbian keeps it under `/run/log/journal`,
+there is no `/var/log/journal`): a deliberate decision to spare the eMMC
+and SD cards, so `journalctl` only covers the current boot. Collect the logs
+you need before a reboot instead of enabling a persistent journal.
+
 ## Versioning and CI
 
 Every push to any branch runs `.github/workflows/ci.yml`: YAML validation,

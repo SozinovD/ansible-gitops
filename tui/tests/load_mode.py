@@ -15,11 +15,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import vault_mock
 
 import yaml
 
@@ -72,34 +67,14 @@ def run(work):
     bare = os.path.join(work, "http", "private.git")
     git("clone", "--bare", "-q", os.path.join(work, "private"), bare)
     git("update-server-info", cwd=bare)
-    auth = ("x-access-token", "tok123")
-
-    class Handler(BaseHTTPRequestHandler):
-        def do_GET(self):
-            supplied = self.headers.get("Authorization", "").split(" ") [-1]
-            import base64
-            if base64.b64decode(supplied).decode() != "%s:%s" % auth:
-                self.send_response(401)
-                self.send_header("WWW-Authenticate", "Basic realm=\"git\"")
-                self.end_headers()
-                return
-            path = os.path.normpath(os.path.join(work, "http", self.path.split("?")[0].lstrip("/")))
-            if not path.startswith(os.path.join(work, "http")) or not os.path.isfile(path):
-                self.send_response(404)
-                self.end_headers()
-                return
-            body = open(path, "rb").read()
-            self.send_response(200)
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-        def log_message(self, *args):
-            pass
-
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    http_url = f"http://127.0.0.1:{server.server_address[1]}/private.git"
+    import socket
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    git_server = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "git_http_mock.py"),
+                                   str(port), os.path.join(work, "http"), "x-access-token", "tok123"])
+    http_url = f"http://127.0.0.1:{port}/private.git"
 
     repos = [
         {"name": "work", "url": url, "version": "main", "alias": "work"},
@@ -161,7 +136,7 @@ def run(work):
         if os.path.exists(report_file):
             os.unlink(report_file)
         env = dict(os.environ, ANSIBLE_ROLES_PATH=os.path.join(checkout, "roles"), ANSIBLE_FORCE_COLOR="0")
-        inventory = os.path.join(work, "inventory")
+        inventory = os.path.join(conf, "inventory")
         open(inventory, "w").write(f"[servers]\n{HOST}\n")
         cmd = ["ansible-playbook", "-i", inventory, "-c", "local"]
         for key, value in overrides.items():
@@ -216,17 +191,18 @@ def run(work):
     if not refused:
         print(proc.stdout[-1500:])
         fails.append("validation")
-    server.shutdown()
 
     # Vault: KV v2 with a login, KV v1 with a token, a refused login
     open(os.path.join(conf, "repos.yml"), "w").write(good_cfg)
     vault_state = os.path.join(work, "vault.json")
     json.dump({"ansible/" + HOST: {"vault_secret": "from-vault", "k": "from-vault"}}, open(vault_state, "w"))
-    _, vport = vault_mock.serve(vault_state)
+    vault_server = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "vault_mock.py"),
+                                     "0", vault_state], stdout=subprocess.PIPE, text=True)
+    vport = int(vault_server.stdout.readline())
     base = {"backend": "vault", "url": f"http://127.0.0.1:{vport}", "path": "ansible/" + HOST}
     scenarios = [
         ("userpass, KV v2", dict(base, auth="userpass", username="alice", password="pw", mount="secret"), "from-vault"),
-        ("token, KV v1", dict(base, auth="token", token="root", mount="kv1"), None),
+        ("token, KV v1", dict(base, auth="token", token="root", mount="kv1"), "from-vault"),
         ("token, wrong token, not required", dict(base, auth="token", token="bad", mount="secret", required=False), ""),
     ]
     for title, secrets_cfg, expected in scenarios:
@@ -234,9 +210,9 @@ def run(work):
         proc = execute()
         got = json.load(open(report_file)).get("vault_secret") if os.path.exists(report_file) else None
         good = proc.returncode == 0 and got == expected
-        print(("ok    " if good else "FAIL  ") + f"vault: {title} -> vault_secret = {got}")
+        print(("ok    " if good else "FAIL  ") + f"vault: {title} -> rc = {proc.returncode}, vault_secret = {got}")
         if not good:
-            print("\n".join(l for l in proc.stdout.splitlines() if "msg" in l or "failed" in l or "fatal" in l)[:1500])
+            print("\n".join(l for l in proc.stdout.splitlines() if "could not be read" in l or "fatal" in l or "refused" in l.lower())[:1500])
             fails.append(title)
     open(os.path.join(conf, "vault.yml"), "w").write(yaml.safe_dump(dict(base, auth="userpass", username="alice", password="wrong", mount="secret")))
     proc = execute()
@@ -244,6 +220,8 @@ def run(work):
     print(("ok    " if refused else "FAIL  ") + "vault: a refused login fails the run before anything changes")
     if not refused:
         fails.append("vault refused")
+    vault_server.terminate()
+    git_server.terminate()
     print("load mode:", "ok" if not fails else f"{len(fails)} failed: {fails}")
     return 1 if fails else 0
 

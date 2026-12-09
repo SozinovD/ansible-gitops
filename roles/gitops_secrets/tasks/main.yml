@@ -30,7 +30,7 @@
       when: gitops_secrets_cfg.auth | default('token') != 'token'
     - name: Read the secret from the KV v2 engine
       ansible.builtin.uri:
-        url: "{{ gitops_secrets_url }}/data/{{ gitops_secrets_path }}"
+        url: "{{ gitops_secrets_url }}/{{ gitops_secrets_cfg.mount }}/data/{{ gitops_secrets_cfg.path }}"
         method: GET
         headers:
           X-Vault-Token: "{{ gitops_secrets_login.json.auth.client_token | default(gitops_secrets_token) }}"

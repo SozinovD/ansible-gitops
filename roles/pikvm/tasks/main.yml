@@ -135,10 +135,11 @@
   ansible.builtin.lineinfile:
     path: /etc/fstab
     regexp: "^{{ pikvm_msd_dir }}\\s"
-    line: "{{ pikvm_msd_dir }} {{ pikvm_msd_dir }} none bind,{{ pikvm_msd_fstab_options }} 0 0"
+    line: "{{ pikvm_msd_dir }} {{ pikvm_msd_dir }} none bind{{ ',ro' if pikvm_msd_readonly | bool else '' }},{{ pikvm_msd_fstab_options }} 0 0"
     owner: root
     group: root
     mode: "0644"
+  register: pikvm_msd_fstab
   when: pikvm_msd_enabled | bool
 
 - name: Mount the MSD directory
@@ -146,6 +147,43 @@
     cmd: mountpoint -q "{{ pikvm_msd_dir }}" || mount "{{ pikvm_msd_dir }}"
   when: pikvm_msd_enabled | bool
   changed_when: false
+
+- name: Apply the new MSD mount options
+  ansible.builtin.shell:
+    cmd: mount --options "remount,bind,{{ 'ro' if pikvm_msd_readonly | bool else 'rw' }}" "{{ pikvm_msd_dir }}" || echo "the MSD storage is busy, it gets the new mount options after kvmd closes the image" >&2
+  when:
+    - pikvm_msd_enabled | bool
+    - pikvm_msd_fstab is changed
+  changed_when: false
+
+- name: Install the MSD remount helper
+  ansible.builtin.template:
+    src: otgmsd-remount.sh.j2
+    dest: "{{ pikvm_lib_dir }}/otgmsd-remount"
+    owner: root
+    group: root
+    mode: "0755"
+    validate: sh -n %s
+  when: pikvm_msd_enabled | bool and pikvm_msd_readonly | bool
+
+- name: Allow kvmd to run the MSD remount helper
+  ansible.builtin.template:
+    src: kvmd-otgmsd.sudoers.j2
+    dest: /etc/sudoers.d/kvmd-otgmsd
+    owner: root
+    group: root
+    mode: "0440"
+    validate: visudo -cf %s
+  when: pikvm_msd_enabled | bool and pikvm_msd_readonly | bool
+
+- name: Remove the MSD remount helper
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ pikvm_lib_dir }}/otgmsd-remount"
+    - /etc/sudoers.d/kvmd-otgmsd
+  when: not pikvm_msd_enabled | bool or not pikvm_msd_readonly | bool
 
 - name: Remove the MSD directory from fstab
   ansible.builtin.lineinfile:

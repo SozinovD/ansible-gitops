@@ -71,6 +71,7 @@
     - /etc/tmpfiles.d/kvmd.conf
     - /etc/udev/rules.d/99-kvmd.rules
     - /etc/sudoers.d/99_kvmd
+    - /etc/sudoers.d/kvmd-otgmsd
     - "{{ pikvm_lib_dir }}"
     - "{{ [pikvm_kvmd_venv | dirname, pikvm_src_dir | dirname] | unique }}"
 

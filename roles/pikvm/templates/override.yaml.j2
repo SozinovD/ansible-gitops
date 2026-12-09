@@ -6,7 +6,7 @@ kvmd:
 {% endif %}
 {% if pikvm_msd_enabled | bool %}
     msd:
-        remount_cmd: ["/bin/true"]
+        remount_cmd: {{ (["/usr/bin/sudo", "--non-interactive", pikvm_lib_dir ~ "/otgmsd-remount", "{mode}"] if pikvm_msd_readonly | bool else ["/bin/true"]) | tojson }}
 {% endif %}
 
 {% endif %}

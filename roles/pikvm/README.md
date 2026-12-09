@@ -25,8 +25,8 @@ full ISP crop and the full mainpath crop, 1920x1080 max).
   `PIKVM_BOARD=radxa-zero3`).
 - Creates the `kvmd`, `kvmd-nginx` and `kvmd-pst` system users and groups,
   the udev rules (`/dev/kvmd-video` -> `rkisp_mainpath`, `/dev/media0`),
-  tmpfiles for `/run/kvmd`; no sudoers, both storage remount helpers are
-  disabled (see PST and mass storage below).
+  tmpfiles for `/run/kvmd`; the only sudo rule lets kvmd remount the mass
+  storage (see PST and mass storage below).
 - Streamer: kvmd runs it through `/usr/local/lib/pikvm/ustreamer-wrapper.sh`,
   which reads the HDMI mode written by the `pre_start_cmd` hook
   `/usr/local/lib/pikvm/pipeline-setup.sh` (the `hdmi-in-capture.sh`
@@ -46,7 +46,8 @@ full ISP crop and the full mainpath crop, 1920x1080 max).
   `pikvm_admin_password` (`/etc/ansible-gitops/vars.yml`), the password is
   only rewritten when it changed.
 - Managed overrides in `/etc/kvmd/override.d/50-ansible-gitops.yaml`
-  (HTTP/HTTPS ports, auth toggle, the no-op PST remount below);
+  (HTTP/HTTPS ports, auth toggle, the PST and mass storage remount
+  commands below);
   `/etc/kvmd/override.yaml` is the file for manual overrides and is kept
   (installed once from the kvmd defaults).
 - Services: `kvmd-pst.service`, `kvmd.service`, `kvmd-nginx.service`
@@ -78,8 +79,12 @@ full ISP crop and the full mainpath crop, 1920x1080 max).
   `kvmd-otg start` adds `mass_storage.usb0` to the same composite gadget
   (HID keeps working), registers `pikvm_msd_dir` in `/etc/fstab` with
   `X-kvmd.otgmsd-user/group=kvmd` (kvmd refuses to start without it) and
-  bind mounts it like the PST directory, disables the MSD remount helper
-  (`kvmd.msd.remount_cmd: [/bin/true]`, see below), patches the installed
+  bind mounts it read-only (`pikvm_msd_readonly`), points
+  `kvmd.msd.remount_cmd` at the role's helper
+  `/usr/local/lib/pikvm/otgmsd-remount` (`rw`/`ro`) and allows the `kvmd`
+  user to run exactly that helper with these two arguments through sudo
+  (`/etc/sudoers.d/kvmd-otgmsd`), so kvmd remounts the storage read-write
+  only while it writes to it (see below), patches the installed
   kvmd OTG module so `kvmd-otg` skips the Raspberry Pi only LUN attribute
   `inquiry_string_cdrom` that the vendor kernel does not have
   (`files/kvmd-otg-inquiry-string.patch`, applied idempotently to the venv),
@@ -108,7 +113,11 @@ images, PST state) is kept.
   `rk3568-i2c3-m0` overlay reroutes i2c3 from fusb302 to header pins 3/5,
   the fusb302 driver can no longer reach the controller and the port loses
   its role detection, so `local.yml` refuses to run when both roles are in
-  `extra_roles` (nothing is changed, keep only one of them). Tested on
+  `extra_roles` (nothing is changed, keep only one of them). The check does
+  not look at `pikvm_hid_enabled`: HID can be switched on at any time with
+  one line in `roles.yml`, and with `radxa_i2c3` applied that would leave
+  the port without role detection, so the pair is refused even while HID
+  is off. Tested on
   a Zero 3W (Armbian, kernel 6.1.172-vendor-rk35xx) against a NanoPi M4V2
   host on USB-C 1 (the same cable powers the board, USB-C 2 carries the
   USB 3.0 Ethernet adapter): after the reboot the gadget enumerates as
@@ -163,19 +172,25 @@ images, PST state) is kept.
   info; the board has no vcgencmd, so the journal gets one
   `kvmd.apps.kvmd.info.health` traceback per poll (harmless, kvmd just
   gets no throttling flags for the info panel).
+- The journal is volatile (no `/var/log/journal`, a deliberate decision
+  to spare the eMMC): `journalctl -u kvmd` and `journalctl -u ansible-pull`
+  only cover the current boot, collect what you need before a reboot.
 - kvmd v4.136 needs Python 3.13 (Debian trixie / Armbian based on it);
   on bookworm / noble with an older Python pick a matching kvmd version
   with `pikvm_kvmd_version`/`pikvm_kvmd_checksum` or expect pip failures.
 - kvmd is installed once per version (stamp file in `/opt/pikvm/src`);
   changing `pikvm_kvmd_pip_packages` alone does not reinstall anything.
-- The `kvmd-helper-pst-remount` and `kvmd-helper-otgmsd-remount` sudo rules
-  are not installed (the role removed `/etc/sudoers.d/99_kvmd` it used to
-  ship): both helpers run `mount -o remount,ro` on a bind mount of the root
-  filesystem and turn the whole root filesystem read-only, so both remount
-  commands are pointed at `/bin/true` (see PST above and mass storage
-  below). kvmd needs no sudo at all after that; if the helpers were ever
-  enabled again, they would fail with "sudo: a password is required" and
-  leave the root filesystem as it is. The janus/media extras in
+- The sudo rules of the upstream `kvmd-helper-pst-remount` and
+  `kvmd-helper-otgmsd-remount` are not installed (the role removed
+  `/etc/sudoers.d/99_kvmd` it used to ship): both helpers run
+  `mount -o remount,<mode>` without `bind`, which on a bind mount of the
+  root filesystem remounts the whole root filesystem (observed on boot:
+  the failsafe could not disarm, ansible-pull could not write). kvmd-pst
+  gets `/bin/true` instead (see PST above). For mass storage the role
+  ships its own `otgmsd-remount` that changes the bind mount only (see
+  below), and `/etc/sudoers.d/kvmd-otgmsd` allows the `kvmd` user to run
+  exactly that script with the arguments `rw` and `ro`; kvmd has no other
+  sudo rights. The janus/media extras in
   `/usr/share/kvmd/extras`
   define nginx upstreams to sockets that never exist here; nginx accepts
   them, the Web UI only uses them when Janus (WebRTC) is installed.
@@ -183,15 +198,36 @@ images, PST state) is kept.
   "Validated"): connect through the API/Web UI (`set_params?image=...`,
   the parameter is `image`), the NanoPi sees the drive, mounts it read-write,
   reads and writes files, after disconnect the file written on the target is
-  inside the image on the board. The role keeps the root filesystem
-  read-write during a connection, unlike upstream PiKVM, which remounts its
-  separate read-only storage partition read-write only while an image is
-  connected: here the storage is a directory on the root filesystem, so the
-  remount is a no-op and the images stay writable from the board side all the
-  time (a concurrent write to an image while it is connected to the target
-  corrupts the filesystem inside the image, do not do that). Images in
-  `pikvm_msd_dir` must be owned by `kvmd` (`chown kvmd:kvmd`), the Web UI
-  lists every file there. The host fixes the drive type (CD-ROM or disk)
+  inside the image on the board. The storage is read-only most of the time,
+  like the storage partition of upstream PiKVM: `pikvm_msd_dir` is
+  mounted `ro` in `/etc/fstab` and `kvmd.msd.remount_cmd` runs
+  `/usr/local/lib/pikvm/otgmsd-remount` (`mount -o remount,bind,rw|ro` of
+  that directory), so only this bind mount changes and the root filesystem
+  stays read-write (`findmnt -no OPTIONS /` is `rw` before, during and
+  after a connection). kvmd asks for `rw` before it uploads or deletes an
+  image or connects a read-write drive and for `ro` right after that, so
+  between these operations every write from the board side fails with
+  `Read-only file system`. A CD-ROM or read-only flash connection never
+  remounts: the storage stays read-only for the whole connection. A
+  read-write connection keeps the storage read-write until the drive is
+  disconnected (as upstream): the kernel holds the image file open for
+  writing then and refuses to remount a mount read-only while a file on
+  it is open for writing. At startup with no image connected kvmd runs
+  `rw` then `ro` once, which repairs a storage left read-write by a
+  crash. This is role configuration, not Web UI: `pikvm_msd_readonly`
+  is rendered into `/etc/fstab` and
+  `/etc/kvmd/override.d/50-ansible-gitops.yaml`; the Web UI only picks
+  the image, the drive type (CD-ROM or flash), the writable flag and
+  connects or disconnects the drive. With `pikvm_msd_readonly: false` the
+  directory is mounted read-write and the remount is a no-op
+  (`/bin/true`), as in the first version of this role. While the storage
+  is read-only the Web UI greys out the remove button (kvmd derives
+  `removable` from write access to the directory, the same on upstream
+  PiKVM with its read-only partition): remove the image through the API
+  (`/api/msd/remove?name=...`, kvmd remounts by itself) or on the board
+  between `sudo /usr/local/lib/pikvm/otgmsd-remount rw` and `ro`. Images
+  in `pikvm_msd_dir` must be owned by `kvmd` (`chown kvmd:kvmd`), the Web
+  UI lists every file there. The host fixes the drive type (CD-ROM or disk)
   when the gadget enumerates: kvmd starts the LUN as a CD-ROM by default, so
   a flash drive image selected as "Flash Drive" shows up as a CD-ROM until
   the target re-enumerates the device (unplug and plug the USB cable, or
@@ -220,13 +256,15 @@ images, PST state) is kept.
 ## Adding images for mass storage
 
 Upload through the Web UI (Mass Storage, the file lands in `pikvm_msd_dir`
-owned by `kvmd`), or copy one on the board:
+owned by `kvmd`, kvmd remounts the storage itself), or copy one on the board:
 
 ```bash
 lsblk                                   # find the flash drive, e.g. /sd[a-z]1
 sudo mount /dev/sda1 /mnt               # the Zero 3W has one Type-A port, usually taken by the Ethernet adapter: use a hub or USB-C 2 (USB 3 host port)
+sudo /usr/local/lib/pikvm/otgmsd-remount rw    # the storage is read-only by default
 sudo cp /mnt/netinst.iso /var/lib/kvmd/msd/
 sudo chown kvmd:kvmd /var/lib/kvmd/msd/netinst.iso
+sudo /usr/local/lib/pikvm/otgmsd-remount ro
 sudo umount /mnt
 ```
 
@@ -277,6 +315,7 @@ curl -sku admin:<password> -X POST 'https://<host>/api/msd/set_connected?connect
 | `pikvm_hid_enabled` | `true` | USB OTG HID keyboard/mouse |
 | `pikvm_msd_enabled` | `false` | USB OTG mass storage (virtual CD/flash), see the limitations |
 | `pikvm_msd_dir` | `/var/lib/kvmd/msd` | image directory, bind mounted in `/etc/fstab` with `X-kvmd.otgmsd-*` |
+| `pikvm_msd_readonly` | `true` | mount the image directory read-only and let kvmd remount it through `/usr/local/lib/pikvm/otgmsd-remount` (sudo rule `kvmd-otgmsd`), as upstream PiKVM; `false`: read-write all the time, no-op remount |
 | `pikvm_msd_fstab_options` | `X-kvmd.otgmsd-user=kvmd,X-kvmd.otgmsd-group=kvmd` | fstab options that mark the entry for kvmd |
 | `pikvm_otg_overlay` | `rk3568-dwc3-peripheral` | overlay forcing USB device mode |
 | `pikvm_otg_overlay_dir` | `/boot/dtb/rockchip/overlay` | directory with `.dtbo` files |

@@ -50,6 +50,7 @@ pikvm_pst_user: kvmd-pst
 pikvm_pst_dir: /var/lib/kvmd/pst
 pikvm_pst_fstab_options: "X-kvmd.pst-user={{ pikvm_pst_user }},X-kvmd.pst-group={{ pikvm_pst_user }}"
 pikvm_msd_dir: /var/lib/kvmd/msd
+pikvm_msd_readonly: true
 pikvm_msd_fstab_options: "X-kvmd.otgmsd-user={{ pikvm_user }},X-kvmd.otgmsd-group={{ pikvm_user }}"
 pikvm_packages:
   - build-essential

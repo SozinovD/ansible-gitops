@@ -13,7 +13,10 @@ enter the password. Works on any Linux host with a Wi-Fi adapter.
   the board package ships `/etc/NetworkManager/conf.d` without
   NetworkManager), excludes `wifi_hotspot_interface` from its
   control via a drop-in in `/etc/NetworkManager/conf.d/` and restarts it before
-  starting the container.
+  starting the container. The role does not manage netplan: on a host with
+  netplan/systemd-networkd (Armbian) comment the `wifis:` entry of the
+  interface out yourself and run `sudo netplan apply`, otherwise two
+  supplicants fight over the interface.
 - Captive portal port: when `wifi_hotspot_portal_port` (80) is free, the
   portal answers on port 80 and phones and laptops open it by themselves
   (captive portal detection). When something else on the host already
@@ -27,6 +30,11 @@ enter the password. Works on any Linux host with a Wi-Fi adapter.
   check sees it on the first run.
 - Known networks are stored in `wifi_hotspot_data_dir`
   (bind-mounted to `/data` in the container).
+- Validated on a Radxa Zero 3W (Armbian, AIC8800D80 with the vendor
+  `aicwf_sdio` driver, `WIFI_COUNTRY: RU`) next to the `pikvm` Web UI on
+  port 80: the AP comes up on channel 6, a client gets an address from
+  192.168.4.2-150, the kvmd redirect answers on port 80 and the portal
+  on 8080; with the Web UI stopped the portal moves to port 80 and back.
 
 ## Variables
 

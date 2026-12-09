@@ -3,12 +3,3 @@
   ansible.builtin.systemd_service:
     name: NetworkManager
     state: restarted
-
-- name: Restart the captive portal port redirect
-  ansible.builtin.systemd_service:
-    name: wifi-hotspot-portal-redirect.service
-    state: restarted
-
-- name: Reload systemd manager
-  ansible.builtin.systemd_service:
-    daemon_reload: true

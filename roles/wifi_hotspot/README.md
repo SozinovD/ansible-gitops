@@ -12,19 +12,17 @@ enter the password. Works on any Linux host with a Wi-Fi adapter.
 - If NetworkManager is present, excludes `wifi_hotspot_interface` from its
   control via a drop-in in `/etc/NetworkManager/conf.d/` and restarts it before
   starting the container.
-- Captive portal port: phones and laptops only open the portal by themselves
-  when it answers on port 80 (`wifi_hotspot_portal_port`). When something
-  else on the host already listens on that port (the Web UI of the `pikvm`
-  role, for example), the portal is started on
-  `wifi_hotspot_portal_port_fallback` (8080) and the unit
-  `wifi-hotspot-portal-redirect.service` redirects the TCP connections to
-  `wifi_hotspot_ap_ip` port 80 to it (iptables `nat`/`PREROUTING`, so the
-  clients still get the portal on port 80). The redirect is limited to the
-  AP address: port 80 of the client mode uplink (the LAN address of the
-  same interface) is not affected. When the port becomes free again the unit
-  is removed and the portal returns to port 80. List `wifi_hotspot` after the
-  role that owns port 80 in `extra_roles`, so the check sees it on the first
-  run.
+- Captive portal port: when `wifi_hotspot_portal_port` (80) is free, the
+  portal answers on port 80 and phones and laptops open it by themselves
+  (captive portal detection). When something else on the host already
+  listens on that port (the Web UI of the `pikvm` role, for example), the
+  role starts the portal on `wifi_hotspot_portal_port_fallback` (8080)
+  instead and leaves port 80 to that service: the clients get that service
+  on port 80 (the automatic detection leads there, not to the hotspot page),
+  so open the portal by hand at `http://<wifi_hotspot_ap_ip>:8080`. When
+  the port becomes free again the portal returns to port 80. List
+  `wifi_hotspot` after the role that owns port 80 in `extra_roles`, so the
+  check sees it on the first run.
 - Known networks are stored in `wifi_hotspot_data_dir`
   (bind-mounted to `/data` in the container).
 
@@ -52,19 +50,18 @@ wifi_hotspot_env:                # any other service variables
 | `wifi_hotspot_ap_passphrase` | `hotspot` | hotspot password (device-local: vars.yml) |
 | `wifi_hotspot_ap_ip` | `192.168.4.1` | AP address, also the address of the captive portal |
 | `wifi_hotspot_portal_port` | `80` | captive portal port (the automatic detection of the clients needs 80) |
-| `wifi_hotspot_portal_port_fallback` | `8080` | portal port when `wifi_hotspot_portal_port` is taken on the host; port 80 is then redirected to it |
+| `wifi_hotspot_portal_port_fallback` | `8080` | portal page port when `wifi_hotspot_portal_port` is taken on the host (then open `http://<wifi_hotspot_ap_ip>:8080` by hand) |
 | `wifi_hotspot_data_dir` | `/var/lib/wifi-hotspot` | persistent state (known networks) |
 | `wifi_hotspot_env` | `{}` | extra service environment (`AP_IP` and `PORTAL_PORT` come from the variables above) |
 
 ## Dependencies
 
-- `docker` (iptables is installed by the role)
+- `docker`
 
 ## Removal
 
 List the role in `remove_roles` in `/etc/ansible-gitops/roles.yml` (see root
 README "Local roles"). Containers are stopped, `wifi_hotspot_compose_dir` is
-removed, the port redirect unit is deleted and the interface is returned to
-NetworkManager (the
+removed and the interface is returned to NetworkManager (the
 unmanaged-devices conf is deleted and NetworkManager restarted);
 `wifi_hotspot_data_dir` is kept.

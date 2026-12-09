@@ -17,11 +17,6 @@
 - name: Apply NetworkManager changes before starting the hotspot
   ansible.builtin.meta: flush_handlers
 
-- name: Install iptables
-  ansible.builtin.package:
-    name: iptables
-    state: present
-
 - name: Check whether the portal port is taken
   ansible.builtin.shell:
     cmd: ss -Hltn "sport = :{{ wifi_hotspot_portal_port }}" | awk '{print $4}' | grep -vx "{{ wifi_hotspot_ap_ip }}:{{ wifi_hotspot_portal_port }}" | grep -q .
@@ -33,52 +28,6 @@
 - name: Pick the portal port
   ansible.builtin.set_fact:
     wifi_hotspot_portal_port_active: "{{ wifi_hotspot_portal_port_fallback if wifi_hotspot_portal_port_taken.rc == 0 else wifi_hotspot_portal_port }}"
-
-- name: Check the captive portal port redirect unit
-  ansible.builtin.stat:
-    path: /etc/systemd/system/wifi-hotspot-portal-redirect.service
-  register: wifi_hotspot_redirect_unit_file
-
-- name: Install the captive portal port redirect
-  when: wifi_hotspot_portal_port_active | string != wifi_hotspot_portal_port | string
-  block:
-    - name: Install the captive portal port redirect unit
-      ansible.builtin.template:
-        src: portal-redirect.service.j2
-        dest: /etc/systemd/system/wifi-hotspot-portal-redirect.service
-        owner: root
-        group: root
-        mode: "0644"
-      register: wifi_hotspot_redirect_unit
-      notify: Restart the captive portal port redirect
-
-    - name: Enable the captive portal port redirect
-      ansible.builtin.systemd_service:
-        name: wifi-hotspot-portal-redirect.service
-        enabled: true
-        state: started
-        daemon_reload: true
-
-- name: Remove the captive portal port redirect
-  when:
-    - wifi_hotspot_portal_port_active | string == wifi_hotspot_portal_port | string
-    - wifi_hotspot_redirect_unit_file.stat.exists
-  block:
-    - name: Disable the captive portal port redirect
-      ansible.builtin.systemd_service:
-        name: wifi-hotspot-portal-redirect.service
-        enabled: false
-        state: stopped
-      failed_when: false
-
-    - name: Remove the captive portal port redirect unit
-      ansible.builtin.file:
-        path: /etc/systemd/system/wifi-hotspot-portal-redirect.service
-        state: absent
-      notify: Reload systemd manager
-
-- name: Apply the port redirect before starting the hotspot
-  ansible.builtin.meta: flush_handlers
 
 - name: Create data directory
   ansible.builtin.file:

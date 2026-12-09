@@ -109,6 +109,23 @@
     dest: "{{ pikvm_kvmd_otg_dir.stdout }}/__init__.py"
   when: pikvm_kvmd_otg_dir.rc == 0
 
+- name: Find the installed kvmd mass storage module
+  ansible.builtin.command:
+    argv:
+      - "{{ pikvm_kvmd_venv }}/bin/python"
+      - -c
+      - "import os, kvmd.plugins.msd.otg; print(os.path.dirname(kvmd.plugins.msd.otg.__file__))"
+  register: pikvm_kvmd_msd_dir
+  changed_when: false
+  check_mode: false
+
+- name: Let kvmd see the bind mounted mass storage
+  ansible.builtin.patch:
+    src: kvmd-msd-bind-mount.patch
+    dest: "{{ pikvm_kvmd_msd_dir.stdout }}/storage.py"
+  when: pikvm_kvmd_msd_dir.rc == 0
+  notify: Restart kvmd
+
 - name: Check the installed ustreamer Python module
   ansible.builtin.command:
     argv:

@@ -88,6 +88,9 @@ full ISP crop and the full mainpath crop, 1920x1080 max).
   kvmd OTG module so `kvmd-otg` skips the Raspberry Pi only LUN attribute
   `inquiry_string_cdrom` that the vendor kernel does not have
   (`files/kvmd-otg-inquiry-string.patch`, applied idempotently to the venv),
+  and patches the kvmd mass storage module so that it sees the bind
+  mounted storage and remounts it (`files/kvmd-msd-bind-mount.patch`,
+  see below),
   and sets an `otg.config` string so that `kvmd-otg stop` can tear the gadget
   down (upstream `stop` crashes without `configs/c.1/strings/0x409`). The
   role restarts `kvmd-otg` as stop, cleanup of a leftover gadget in configfs,
@@ -214,20 +217,25 @@ images, PST state) is kept.
   writing then and refuses to remount a mount read-only while a file on
   it is open for writing. At startup with no image connected kvmd runs
   `rw` then `ro` once, which repairs a storage left read-write by a
-  crash. This is role configuration, not Web UI: `pikvm_msd_readonly`
+  crash. kvmd locates the mountpoint above an image with
+  `os.path.ismount()`, which does not see a bind mount of a directory
+  onto itself (same device, the parent is reachable through `..`), so
+  kvmd would take every image for a file outside the storage and never
+  remount it: with the storage read-only an upload fails and a
+  read-write drive silently comes up read-only (the kernel opens the
+  image read-only when the write open fails). The role therefore also
+  patches `kvmd/plugins/msd/otg/storage.py` in the venv
+  (`files/kvmd-msd-bind-mount.patch`) to consult `/proc/self/mountinfo`
+  as well. This is role configuration, not Web UI: `pikvm_msd_readonly`
   is rendered into `/etc/fstab` and
   `/etc/kvmd/override.d/50-ansible-gitops.yaml`; the Web UI only picks
   the image, the drive type (CD-ROM or flash), the writable flag and
   connects or disconnects the drive. With `pikvm_msd_readonly: false` the
   directory is mounted read-write and the remount is a no-op
-  (`/bin/true`), as in the first version of this role. While the storage
-  is read-only the Web UI greys out the remove button (kvmd derives
-  `removable` from write access to the directory, the same on upstream
-  PiKVM with its read-only partition): remove the image through the API
-  (`/api/msd/remove?name=...`, kvmd remounts by itself) or on the board
-  between `sudo /usr/local/lib/pikvm/otgmsd-remount rw` and `ro`. Images
-  in `pikvm_msd_dir` must be owned by `kvmd` (`chown kvmd:kvmd`), the Web
-  UI lists every file there. The host fixes the drive type (CD-ROM or disk)
+  (`/bin/true`), as in the first version of this role. Images in
+  `pikvm_msd_dir` must be owned by `kvmd` (`chown kvmd:kvmd`), the Web
+  UI lists every file there and removes them with its own remount. The
+  host fixes the drive type (CD-ROM or disk)
   when the gadget enumerates: kvmd starts the LUN as a CD-ROM by default, so
   a flash drive image selected as "Flash Drive" shows up as a CD-ROM until
   the target re-enumerates the device (unplug and plug the USB cable, or
@@ -237,7 +245,8 @@ images, PST state) is kept.
   `configs/c.1/strings/0x409` (created only when `otg.config` is set, the
   role sets it) and when the gadget is already unbound (writing an empty
   UDC gives ENODEV); the role works around both with the stop, cleanup, start
-  sequence above. The venv patch of `kvmd/apps/otg/__init__.py` is lost when
+  sequence above. The venv patches of `kvmd/apps/otg/__init__.py` and
+  `kvmd/plugins/msd/otg/storage.py` are lost when
   kvmd is reinstalled (version change) and is applied again by the role on
   the next run; with a new kvmd version check that the patch still applies.
 - `kvmd-ipmi`, `kvmd-vnc`, `kvmd-janus`, `kvmd-watchdog`, `kvmd-oled` are

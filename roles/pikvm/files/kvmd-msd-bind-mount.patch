@@ -1,0 +1,27 @@
+--- a/storage.py
++++ b/storage.py
+@@ -48,6 +48,15 @@
+     mod_ts: float = dataclasses.field(init=False, compare=False)
+ 
+ 
++def _is_mountpoint(path: str) -> bool:
++    # os.path.ismount() does not see a bind mount of a directory onto itself
++    if os.path.ismount(path):
++        return True
++    with open("/proc/self/mountinfo") as file:
++        escaped = path.replace("\\", "\\134").replace(" ", "\\040")
++        return any(line.split()[4] == escaped for line in file)
++
++
+ class Image(_ImageDc):
+     def __init__(self, name: str, path: str, storage: Optional["Storage"]) -> None:
+         super().__init__(name, path)
+@@ -73,7 +82,7 @@
+         if self.__storage is None:
+             return True
+         path = self.path
+-        while not os.path.ismount(path):
++        while not _is_mountpoint(path):
+             path = os.path.dirname(path)
+         return (self.__storage._get_root_path() != path)  # pylint: disable=protected-access
+ 

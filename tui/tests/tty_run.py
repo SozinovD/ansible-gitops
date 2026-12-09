@@ -57,12 +57,15 @@ def main(argv):
             out += chunk
         return True
 
-    alive = pump(time.time() + 1.2)
-    for token in keys:
+    alive = pump(time.time() + 2.0)
+    # text is typed char by char: newt flushes the typeahead buffer when a box opens
+    tokens = [t for token in keys for t in (token if token not in KEYS and token != "WAIT" else [token])]
+    for token in tokens:
         if not alive:
             break
-        os.write(fd, KEYS.get(token, token).encode())
-        alive = pump(time.time() + delay)
+        if token != "WAIT":
+            os.write(fd, KEYS.get(token, token).encode())
+        alive = pump(time.time() + (delay + 1.5 if token == "WAIT" else delay if token in KEYS else 0.25))
     while alive and time.time() < deadline and pump(time.time() + 0.5):
         pass
     try:

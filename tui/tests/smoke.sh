@@ -5,16 +5,16 @@ set -uo pipefail
 cd "$(dirname "$BASH_SOURCE[0]}")/.."
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
-export GITOPS_ROOT="$WORK/etc" GITOPS_STATE="$WORK/state" GITOPS_CHECKOUT="$WORK/checkout"
+export GITOPS_ROOT="$WORK/etc" GITOPS_STATE="$WORK/state" GITOPS_CHECKOUT="$(cd .. && pwd)"
 export TERM=xterm
-RUN="python3 tests/tty_run.py --delay 0.5"
+RUN="python3 tests/tty_run.py --delay 1.0"
 fails=0
 
 # check NAME KEYS PATTERN
 check() {
   local out
   out="$($RUN --keys "$2" -- bash gitops-tui)"
-  if grep -q -- "$3" <<<"$out"; then
+  if grep -qE -- "$3" <<<"$out"; then
     echo "ok    $1"
   else
     echo "FAIL  $1 (no '$3')"
@@ -24,7 +24,11 @@ check() {
 
 check "main menu lists the screens" "ESC" "Что настроить"
 check "open a screen and come back" "DOWN ENTER ESC ESC" "разработке"
-check "open roles" "ENTER ESC ESC" "разработке"
+
+check "roles: empty query lists the catalog" "ENTER WAIT WAIT ENTER" "Mitigate AIC8800"
+check "roles: search by name" "ENTER WAIT WAIT caddy ENTER ESC ESC ESC ESC ESC" "Найдено 4 ролей.{0,30}caddy"
+check "roles: search in README text" "ENTER WAIT WAIT captive ENTER" "Wi-Fi fallback hotspot"
+check "roles: nothing found" "ENTER WAIT WAIT zzzq ENTER ESC ESC ESC ESC ESC" "Ничего не найдено"
 
 for script in gitops-tui lib/*.sh; do
   bash -n "$script" || fails=$(( fails + 1 ))

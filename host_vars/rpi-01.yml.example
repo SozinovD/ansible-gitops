@@ -110,6 +110,7 @@ extra_roles:
 # pikvm_admin_user: admin
 # pikvm_https_enabled: false
 # pikvm_hid_enabled: false             # USB OTG keyboard/mouse is on by default, needs a reboot
+# pikvm_msd_enabled: true              # USB OTG mass storage (images in /var/lib/kvmd/msd, owner kvmd)
 
 hermes_agent_env:
   HERMES_LOG_LEVEL: info

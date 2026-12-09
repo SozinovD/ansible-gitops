@@ -25,7 +25,8 @@ full ISP crop and the full mainpath crop, 1920x1080 max).
   `PIKVM_BOARD=radxa-zero3`).
 - Creates the `kvmd`, `kvmd-nginx` and `kvmd-pst` system users and groups,
   the udev rules (`/dev/kvmd-video` -> `rkisp_mainpath`, `/dev/media0`),
-  sudoers for the OTG remount helper, tmpfiles for `/run/kvmd`.
+  tmpfiles for `/run/kvmd`; no sudoers, both storage remount helpers are
+  disabled (see PST and mass storage below).
 - Streamer: kvmd runs it through `/usr/local/lib/pikvm/ustreamer-wrapper.sh`,
   which reads the HDMI mode written by the `pre_start_cmd` hook
   `/usr/local/lib/pikvm/pipeline-setup.sh` (the `hdmi-in-capture.sh`
@@ -73,11 +74,27 @@ full ISP crop and the full mainpath crop, 1920x1080 max).
   role removes the gadget: stops and deletes `kvmd-otg.service`, removes
   `/etc/modules-load.d/kvmd.conf` and the overlay from `overlays=` (a reboot
   follows when the line changes, the failsafe is armed for it too).
+  Mass storage with `pikvm_msd_enabled` sets `kvmd.msd.type: otg`, so
+  `kvmd-otg start` adds `mass_storage.usb0` to the same composite gadget
+  (HID keeps working), registers `pikvm_msd_dir` in `/etc/fstab` with
+  `X-kvmd.otgmsd-user/group=kvmd` (kvmd refuses to start without it) and
+  bind mounts it like the PST directory, disables the MSD remount helper
+  (`kvmd.msd.remount_cmd: [/bin/true]`, see below), patches the installed
+  kvmd OTG module so `kvmd-otg` skips the Raspberry Pi only LUN attribute
+  `inquiry_string_cdrom` that the vendor kernel does not have
+  (`files/kvmd-otg-inquiry-string.patch`, applied idempotently to the venv),
+  and sets an `otg.config` string so that `kvmd-otg stop` can tear the gadget
+  down (upstream `stop` crashes without `configs/c.1/strings/0x409`). The
+  role restarts `kvmd-otg` as stop, cleanup of a leftover gadget in configfs,
+  start, so a failed unit or a half-built gadget from an earlier crash does
+  not block the next run, and restarts kvmd after the gadget was rebuilt.
+  With MSD off the role removes the fstab entry, unmounts the directory
+  and sets `kvmd.msd.type: disabled` again.
 
 Removal (`remove_roles`) stops and deletes the units, scripts, configs,
 the venv and the ustreamer binary, the users and groups, the gadget
-configuration and the overlay. `/var/lib/kvmd` (MSD images, PST state)
-is kept.
+configuration, the fstab entries and the overlay. `/var/lib/kvmd` (MSD
+images, PST state) is kept.
 
 ## Known limitations and TODO
 
@@ -101,7 +118,10 @@ is kept.
   relative mouse moves sent through `/api/hid/events/*` arrive in `evtest`
   on the host. The typec sysfs (`/sys/class/typec/port0/data_role`)
   keeps reporting `host [device]` with the overlay: the state of the UDC
-  is the reliable indicator, not the port.
+  is the reliable indicator, not the port. HID shows offline in the Web UI
+  after the target re-enumerated the device (cable re-plug, USB reset) until
+  the next key or mouse event: kvmd reports `online` from the last
+  successful report write.
 - USB-C 1 is the only power input of the Zero 3W (Radxa docs; USB-C 2
   does not power the board). With HID the board hangs off the USB port of
   the controlled computer: the gadget declares `MaxPower 250` (250 mA),
@@ -148,21 +168,54 @@ is kept.
   with `pikvm_kvmd_version`/`pikvm_kvmd_checksum` or expect pip failures.
 - kvmd is installed once per version (stamp file in `/opt/pikvm/src`);
   changing `pikvm_kvmd_pip_packages` alone does not reinstall anything.
-- The `kvmd-helper-pst-remount` sudo rule is not installed: the role
-  disables the PST remount (see above), on a writable rootfs it is never
-  needed. The janus/media extras in `/usr/share/kvmd/extras`
+- The `kvmd-helper-pst-remount` and `kvmd-helper-otgmsd-remount` sudo rules
+  are not installed (the role removed `/etc/sudoers.d/99_kvmd` it used to
+  ship): both helpers run `mount -o remount,ro` on a bind mount of the root
+  filesystem and turn the whole root filesystem read-only, so both remount
+  commands are pointed at `/bin/true` (see PST above and mass storage
+  below). kvmd needs no sudo at all after that; if the helpers were ever
+  enabled again, they would fail with "sudo: a password is required" and
+  leave the root filesystem as it is. The janus/media extras in
+  `/usr/share/kvmd/extras`
   define nginx upstreams to sockets that never exist here; nginx accepts
   them, the Web UI only uses them when Janus (WebRTC) is installed.
+- Mass storage is verified with a generated 64 MiB ext2 image (see
+  "Validated"): connect through the API/Web UI (`set_params?image=...`,
+  the parameter is `image`), the NanoPi sees the drive, mounts it read-write,
+  reads and writes files, after disconnect the file written on the target is
+  inside the image on the board. The role keeps the root filesystem
+  read-write during a connection, unlike upstream PiKVM, which remounts its
+  separate read-only storage partition read-write only while an image is
+  connected: here the storage is a directory on the root filesystem, so the
+  remount is a no-op and the images stay writable from the board side all the
+  time (a concurrent write to an image while it is connected to the target
+  corrupts the filesystem inside the image, do not do that). Images in
+  `pikvm_msd_dir` must be owned by `kvmd` (`chown kvmd:kvmd`), the Web UI
+  lists every file there. The host fixes the drive type (CD-ROM or disk)
+  when the gadget enumerates: kvmd starts the LUN as a CD-ROM by default, so
+  a flash drive image selected as "Flash Drive" shows up as a CD-ROM until
+  the target re-enumerates the device (unplug and plug the USB cable, or
+  reboot the target); an ISO connected as CD-ROM works right away. A new
+  image is picked up by kvmd within a second (inotify).
+- `kvmd-otg stop` from kvmd 4.136 is not idempotent: it crashes without
+  `configs/c.1/strings/0x409` (created only when `otg.config` is set, the
+  role sets it) and when the gadget is already unbound (writing an empty
+  UDC gives ENODEV); the role works around both with the stop, cleanup, start
+  sequence above. The venv patch of `kvmd/apps/otg/__init__.py` is lost when
+  kvmd is reinstalled (version change) and is applied again by the role on
+  the next run; with a new kvmd version check that the patch still applies.
 - `kvmd-ipmi`, `kvmd-vnc`, `kvmd-janus`, `kvmd-watchdog`, `kvmd-oled` are
   not configured or enabled (no IPMI, VNC, WebRTC, OLED on this board).
 - The platform is reported to the Web UI as `v2`/`radxa-zero3`
   (`pikvm_platform_model`, `pikvm_platform_board`): a custom combination,
   the UI uses it for the info panel only.
 - Validated on one board (Radxa Zero 3W + TC358743, NanoPi M4V2 as the
-  HDMI source and USB host) for the stream, HID and colours; everything
-  else (MSD, other sources, other hosts) is validated statically only,
-  check the first run with `systemctl status kvmd kvmd-nginx kvmd-otg`
-  and `journalctl -u kvmd -f`.
+  HDMI source and USB host) for the stream, HID, colours and mass storage
+  (a generated ext2 image, see above; a real ISO from a flash drive was not
+  tested, there was no flash drive on the stand). Everything else (other
+  sources, other hosts) is validated statically only, check the first run
+  with `systemctl status kvmd kvmd-nginx kvmd-otg` and `journalctl -u kvmd
+  -f`.
 
 ## Variables
 
@@ -201,7 +254,9 @@ is kept.
 | `pikvm_platform_model` | `v2` | `PIKVM_MODEL` in `/usr/lib/kvmd/platform` |
 | `pikvm_platform_board` | `radxa-zero3` | `PIKVM_BOARD` in the platform file |
 | `pikvm_hid_enabled` | `true` | USB OTG HID keyboard/mouse |
-| `pikvm_msd_enabled` | `false` | USB OTG mass storage (virtual CD/flash) |
+| `pikvm_msd_enabled` | `false` | USB OTG mass storage (virtual CD/flash), see the limitations |
+| `pikvm_msd_dir` | `/var/lib/kvmd/msd` | image directory, bind mounted in `/etc/fstab` with `X-kvmd.otgmsd-*` |
+| `pikvm_msd_fstab_options` | `X-kvmd.otgmsd-user=kvmd,X-kvmd.otgmsd-group=kvmd` | fstab options that mark the entry for kvmd |
 | `pikvm_otg_overlay` | `rk3568-dwc3-peripheral` | overlay forcing USB device mode |
 | `pikvm_otg_overlay_dir` | `/boot/dtb/rockchip/overlay` | directory with `.dtbo` files |
 | `pikvm_otg_modules` | `libcomposite`, `usb_f_hid`, `usb_f_mass_storage` | `/etc/modules-load.d/kvmd.conf` |

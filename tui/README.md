@@ -76,4 +76,6 @@ bash tui/tests/remote.sh device-01 --log            # log tail and status
 3. `tests/kvm_e2e.sh` — the last step: the TUI on a real virtual terminal,
    keys over the HID of the PiKVM, frames from its streamer compared block
    by block with `tests/jpeg_dc.py`. Needs `PIKVM_USER` and `PIKVM_PASS` in
-   the environment; without them the step reports why it was skipped.
+   the environment and `PIKVM_URL` resolved on the device (an IP address if
+   its name is known only on the workstation); without them the step reports
+   why it was skipped.

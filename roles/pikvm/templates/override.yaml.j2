@@ -1,17 +1,18 @@
-{% if not pikvm_auth_enabled | bool %}
+{% if not pikvm_auth_enabled | bool or pikvm_msd_enabled | bool %}
 kvmd:
+{% if not pikvm_auth_enabled | bool %}
     auth:
         enabled: false
+{% endif %}
+{% if pikvm_msd_enabled | bool %}
+    msd:
+        remount_cmd: ["/bin/true"]
+{% endif %}
 
 {% endif %}
 pst:
     remount_cmd: ["/bin/true"]
 
-{% if pikvm_msd_enabled | bool %}
-msd:
-    remount_cmd: ["/bin/true"]
-
-{% endif %}
 otg:
     config: "PiKVM Composite Device"
 

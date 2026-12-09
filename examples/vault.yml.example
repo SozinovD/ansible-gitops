@@ -1,0 +1,18 @@
+---
+# Lives on the device as /etc/ansible-gitops/vault.yml (root-only, chmod 600),
+# see roles/gitops_secrets/README.md. Managed by the TUI (gitops-tui).
+# Without this file the secrets live in vars.yml.
+
+# backend: vault
+# url: https://vault.example.com:8200
+# auth: userpass              # token | userpass | approle
+# auth_mount: userpass        # optional, defaults to auth
+# username: ansible-01
+# password: "..."
+# token: "..."                # auth: token
+# role_id: "..."              # auth: approle
+# secret_id: "..."
+# mount: secret               # KV mount, v1 or v2
+# path: ansible/host-01       # keys of this host
+# required: true              # false: an unreachable Vault is a warning
+# insecure: false             # true: skip the TLS certificate check

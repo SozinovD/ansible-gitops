@@ -1,0 +1,1 @@
+gitops_secrets_file: /etc/ansible-gitops/vault.yml

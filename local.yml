@@ -110,6 +110,14 @@
         - gitops_local_roles_file.stat.exists
         - gitops_local_roles.ansible_pull_checkout is defined
         - gitops_local_roles.ansible_pull_checkout | length > 0
+    - name: Check for the local inventory file
+      ansible.builtin.stat:
+        path: "{{ gitops_conf_dir }}/inventory"
+      register: gitops_inventory_file
+    - name: Use the local inventory with the host groups
+      ansible.builtin.set_fact:
+        ansible_pull_inventory: "{{ gitops_conf_dir }}/inventory"
+      when: gitops_inventory_file.stat.exists
     - name: Expose local role variables
       ansible.builtin.set_fact:
         "{{ item.key }}": "{{ item.value }}"
@@ -129,6 +137,11 @@
       loop_control:
         loop_var: gitops_repo
         label: "{{ gitops_repo.name }}"
+    - name: Read the secrets store
+      vars:
+        gitops_secrets_file: "{{ gitops_conf_dir }}/vault.yml"
+      ansible.builtin.include_role:
+        name: gitops_secrets
   roles:
     - role: ansible_pull
     - role: external_roles

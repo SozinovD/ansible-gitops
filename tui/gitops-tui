@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# TUI over the device-side config of ansible-gitops: roles, repositories,
+# secrets and host groups live in /etc/ansible-gitops, the playbook applies
+# them. Needs bash, whiptail (util-linux) and python3 with PyYAML.
+set -euo pipefail
+
+LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")/lib" && pwd)"
+# shellcheck source=lib/common.sh
+source "$LIB/common.sh"
+
+case "$(locale charmap 2>/dev/null)" in
+  UTF-8) ;;
+  *) export LC_ALL=C.UTF-8 ;;
+esac
+
+require_tools whiptail python3 git
+python3 -c "import yaml" 2>/dev/null || {
+  echo "gitops-tui: нужен python3 с PyYAML (ставится вместе с ansible)" >&2
+  exit 1
+}
+require_root
+
+for module in roles repos secrets groups host; do
+  # shellcheck source=/dev/null
+  source "$LIB/ui_$module.sh"
+done
+
+main_menu() {
+  while true; do
+    local choice
+    choice="$(menu "Что настроить?" \
+      roles "Роли: поиск, добавить, убрать, переменные" \
+      repos "Репозитории и доступ к ним" \
+      secrets "Хранилище секретов" \
+      groups "Группы хоста" \
+      host "Хост: статус, применить сейчас, журнал" \
+      quit "Выход")" || break
+    case "$choice" in
+      roles) ui_roles || true ;;
+      repos) ui_repos || true ;;
+      secrets) ui_secrets || true ;;
+      groups) ui_groups || true ;;
+      host) ui_host || true ;;
+      quit) break ;;
+    esac
+  done
+}
+
+main_menu

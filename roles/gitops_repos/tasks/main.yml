@@ -1,0 +1,66 @@
+---
+- name: Check for the repositories file
+  ansible.builtin.stat:
+    path: "{{ gitops_repos_file }}"
+  register: gitops_repos_file_stat
+
+- name: Load the repositories file
+  ansible.builtin.include_vars:
+    file: "{{ gitops_repos_file }}"
+    name: gitops_repos_cfg
+  when: gitops_repos_file_stat.stat.exists
+
+- name: Sync the layered repositories
+  when: gitops_repos_file_stat.stat.exists
+  block:
+    - name: Collect the repositories and their credentials
+      ansible.builtin.include_tasks: collect.yml
+    - name: Validate the repositories
+      ansible.builtin.include_tasks: validate.yml
+    - name: Create the repositories and credentials directories
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: "{{ gitops_repos_owner }}"
+        group: "{{ gitops_repos_group }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - path: "{{ gitops_repos_dir }}"
+          mode: "0755"
+        - path: "{{ gitops_repos_roles_dir }}"
+          mode: "0755"
+        - path: "{{ gitops_repos_creds_dir }}"
+          mode: "0700"
+    - name: Install the git credential helper
+      ansible.builtin.template:
+        src: git-askpass.j2
+        dest: "{{ gitops_repos_askpass }}"
+        owner: "{{ gitops_repos_owner }}"
+        group: "{{ gitops_repos_group }}"
+        mode: "0700"
+      when: gitops_repos_askpass_map | default({}) | length > 0
+    - name: Remove the git credential helper when no HTTPS credential is left
+      ansible.builtin.file:
+        path: "{{ gitops_repos_askpass }}"
+        state: absent
+      when: gitops_repos_askpass_map | default({}) | length == 0
+    - name: Sync each repository
+      ansible.builtin.include_tasks: sync.yml
+      loop: "{{ gitops_repos_all }}"
+      loop_control:
+        loop_var: gitops_repo
+        label: "{{ gitops_repo.name }}"
+    - name: Link the roles under their aliases
+      ansible.builtin.include_tasks: link.yml
+      when: gitops_repos_synced | default([]) | length > 0
+    - name: Point ansible-pull at the configuration repository
+      ansible.builtin.set_fact:
+        ansible_pull_repo_url: "{{ gitops_repos_cfg.config_repo.url }}"
+        ansible_pull_checkout: "{{ gitops_repos_cfg.config_repo.version | default('main') }}"
+        ansible_pull_deploy_key: ""
+        ansible_pull_key_path: "{{ gitops_repos_creds_dir ~ '/' ~ gitops_repos_cfg.config_repo.credential if gitops_repos_cfg.config_repo.credential | default('') in gitops_repos_ssh_creds else '' }}"
+      when: gitops_repos_cfg.config_repo is defined
+    - name: Tell ansible-pull about the git credential helper
+      ansible.builtin.set_fact:
+        ansible_pull_git_askpass: "{{ gitops_repos_askpass }}"
+      when: gitops_repos_askpass_map | default({}) | length > 0

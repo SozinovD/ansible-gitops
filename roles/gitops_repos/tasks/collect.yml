@@ -1,0 +1,26 @@
+---
+- name: List the layered repositories and the repositories with credentials
+  ansible.builtin.set_fact:
+    gitops_repos_all: "{{ gitops_repos_cfg.repos | default([]) }}"
+    gitops_repos_with_creds: "{{ ([gitops_repos_cfg.config_repo] if gitops_repos_cfg.config_repo is defined else []) + (gitops_repos_cfg.repos | default([])) }}"
+
+- name: Check the credential files
+  ansible.builtin.stat:
+    path: "{{ gitops_repos_creds_dir }}/{{ item.key }}"
+  loop: "{{ gitops_repos_cfg.credentials | default({}) | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: gitops_repos_cred_files
+
+- name: Split the credentials by kind
+  ansible.builtin.set_fact:
+    gitops_repos_ssh_creds: "{{ gitops_repos_cred_files.results | selectattr('stat.exists') | map(attribute='item') | selectattr('value.kind', '==', 'ssh') | map(attribute='key') | list }}"
+    gitops_repos_https_creds: "{{ gitops_repos_cred_files.results | selectattr('stat.exists') | map(attribute='item') | selectattr('value.kind', '==', 'https') | map(attribute='key') | list }}"
+
+- name: Map the git hosts to their HTTPS credentials
+  ansible.builtin.set_fact:
+    gitops_repos_askpass_map: "{{ gitops_repos_askpass_map | default({}) | combine({host: item}) }}"
+  loop: "{{ gitops_repos_https_creds }}"
+  vars:
+    host: "{{ (gitops_repos_with_creds | selectattr('credential', 'defined') | selectattr('credential', '==', item) | first).url | regex_replace('^https?://([^@/]+@)?([^/]+).*$', '\\2') }}"
+  when: item in (gitops_repos_with_creds | selectattr('credential', 'defined') | map(attribute='credential') | list)

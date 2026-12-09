@@ -1,0 +1,44 @@
+---
+- name: Check the repository entries
+  ansible.builtin.assert:
+    that:
+      - gitops_repos_cfg.config_repo is not defined or (gitops_repos_cfg.config_repo.url is defined and gitops_repos_cfg.config_repo.url | length > 0)
+      - gitops_repos_all | map(attribute='name') | list | count == gitops_repos_all | map(attribute='name') | unique | list | count
+      - gitops_repos_cfg.repos | default([]) | selectattr('name', 'match', '^[a-z0-9][a-z0-9_-]*$') | list | count == gitops_repos_cfg.repos | default([]) | list | count
+      - gitops_repos_cfg.repos | default([]) | selectattr('alias', 'match', '^[a-z0-9][a-z0-9_]*$') | list | count == gitops_repos_cfg.repos | default([]) | list | count
+      - gitops_repos_cfg.repos | default([]) | map(attribute='alias') | list | count == gitops_repos_cfg.repos | default([]) | map(attribute='alias') | unique | list | count
+      - gitops_repos_all | selectattr('url', 'defined') | list | count == gitops_repos_all | list | count
+    quiet: true
+    msg: >-
+      repos.yml: every repository needs a unique name ([a-z0-9_-]), a unique alias ([a-z0-9_])
+      and a url; config_repo needs a url
+
+- name: Check the credentials
+  ansible.builtin.assert:
+    that:
+      - gitops_repos_cfg.credentials | default({}) | dict2items | rejectattr('value.kind', 'in', ['ssh', 'https']) | list | length == 0
+      - gitops_repos_all | selectattr('credential', 'defined') | map(attribute='credential') | list | reject('in', gitops_repos_cfg.credentials | default({}) | list) | list | length == 0
+    quiet: true
+    msg: "repos.yml: a credential must be listed in credentials with kind ssh or https"
+
+- name: Check the credential files
+  ansible.builtin.assert:
+    that:
+      - item.item.key in (gitops_repos_ssh_creds + gitops_repos_https_creds)
+    quiet: true
+    msg: "credential file {{ gitops_repos_creds_dir }}/{{ item.item.key }} is missing (kind {{ item.item.value.kind }})"
+  loop: "{{ gitops_repos_cred_files.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+  when: item.item.key in (gitops_repos_all | selectattr('credential', 'defined') | map(attribute='credential') | list)
+
+- name: List the HTTPS hosts and their credentials
+  ansible.builtin.set_fact:
+    gitops_repos_https_pairs: "{{ gitops_repos_with_creds | selectattr('credential', 'defined') | selectattr('credential', 'in', gitops_repos_https_creds) | map(attribute='url') | map('regex_replace', '^https?://([^@/]+@)?([^/]+).*$', '\\2') | zip(gitops_repos_with_creds | selectattr('credential', 'defined') | selectattr('credential', 'in', gitops_repos_https_creds) | map(attribute='credential')) | map('join', '@') | list }}"
+
+- name: Check that a git host has one HTTPS credential
+  ansible.builtin.assert:
+    that:
+      - gitops_repos_https_pairs | unique | list | count == gitops_repos_https_pairs | map('regex_replace', '@.*$', '') | unique | list | count
+    quiet: true
+    msg: "repos.yml: a git host must be used with a single HTTPS credential, git prompts carry only the host: {{ gitops_repos_https_pairs }}"

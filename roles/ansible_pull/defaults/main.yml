@@ -12,3 +12,4 @@ ansible_pull_clean: true
 ansible_pull_deploy_key: ""
 ansible_pull_key_path: ""
 ansible_pull_lock_file: /run/lock/ansible-gitops.lock
+ansible_pull_git_askpass: ""

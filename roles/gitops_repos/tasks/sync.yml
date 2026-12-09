@@ -1,0 +1,24 @@
+---
+- name: Sync the repository
+  block:
+    - name: Clone or update the repository
+      ansible.builtin.git:
+        repo: "{{ gitops_repo.url }}"
+        dest: "{{ gitops_repos_dir }}/{{ gitops_repo.name }}"
+        version: "{{ gitops_repo.version | default('main') }}"
+        force: true
+        key_file: "{{ gitops_repos_creds_dir ~ '/' ~ gitops_repo.credential if gitops_repo.credential | default('') in gitops_repos_ssh_creds else omit }}"
+        ssh_opts: "{{ gitops_repos_ssh_opts if gitops_repo.credential | default('') in gitops_repos_ssh_creds else omit }}"
+      environment: "{{ {'GIT_ASKPASS': gitops_repos_askpass, 'GIT_TERMINAL_PROMPT': '0'} if gitops_repos_askpass_map | default({}) | length > 0 else {} }}"
+      register: gitops_repo_sync
+    - name: Remember the synchronized repository
+      ansible.builtin.set_fact:
+        gitops_repos_synced: "{{ gitops_repos_synced | default([]) + [{'name': gitops_repo.name, 'secrets': gitops_repo.secrets | default(false) | bool, 'alias': gitops_repo.alias | default(''), 'changed': gitops_repo_sync.changed}] }}"
+  rescue:
+    - name: Keep the previous checkout of the failed repository
+      ansible.builtin.debug:
+        msg: "repository {{ gitops_repo.name }} ({{ gitops_repo.url }}) was not updated, its previous checkout is used: {{ gitops_repo_sync.msg | default('see the task output above') }}"
+    - name: Remember the failed repository
+      ansible.builtin.set_fact:
+        gitops_repos_failed: "{{ gitops_repos_failed | default([]) + [gitops_repo.name] }}"
+      when: (gitops_repos_dir ~ '/' ~ gitops_repo.name) is directory

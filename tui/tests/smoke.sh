@@ -23,12 +23,20 @@ check() {
 }
 
 check "main menu lists the screens" "ESC" "Что настроить"
-check "open a screen and come back" "DOWN ENTER ESC ESC" "разработке"
+check "open a screen and come back" "DOWN ENTER ESC ESC" "Репозитории. Изменения"
 
 check "roles: empty query lists the catalog" "ENTER WAIT WAIT ENTER" "Mitigate AIC8800"
 check "roles: search by name" "ENTER WAIT WAIT caddy ENTER ESC ESC ESC ESC ESC" "Найдено 4 ролей.{0,30}caddy"
 check "roles: search in README text" "ENTER WAIT WAIT captive ENTER" "Wi-Fi fallback hotspot"
 check "roles: nothing found" "ENTER WAIT WAIT zzzq ENTER ESC ESC ESC ESC ESC" "Ничего не найдено"
+
+check "repos: add a layered repository" "DOWN ENTER DOWN ENTER WAIT https://example.com/demo.git ENTER WAIT ENTER WAIT ENTER WAIT ENTER WAIT ENTER ESC ESC ESC" "добавлен"
+if grep -q "name: demo" "$GITOPS_ROOT/repos.yml" && grep -q "alias: demo" "$GITOPS_ROOT/repos.yml"; then
+  echo "ok    repos: repos.yml holds the new repository (mode $(stat -c %a "$GITOPS_ROOT/repos.yml"))"
+else
+  echo "FAIL  repos: repos.yml has no new repository"
+  fails=$(( fails + 1 ))
+fi
 
 for script in gitops-tui lib/*.sh; do
   bash -n "$script" || fails=$(( fails + 1 ))

@@ -3,7 +3,8 @@
 
 set/delete rewrite only the block of the key, so comments, the order of the
 other keys and hand-written layout survive. Values: "@file", "json:<json>"
-or a plain string.
+or a plain string. set-item/del-item edit a list of mappings by a match,
+set-map/del-map edit a mapping-valued key, rows/keys read them back.
 """
 import json
 import os
@@ -145,6 +146,16 @@ def main(argv):
         for key, value in load(path).items():
             print(f"{key}\t{json.dumps(value)}")
         return 0
+    if cmd == "rows":
+        data = load(path).get(argv[2]) or []
+        for item in data if isinstance(data, list) else []:
+            print("\t".join(json.dumps(item.get(f), sort_keys=True) if isinstance(item, dict) and f in item else "" for f in argv[3:]))
+        return 0
+    if cmd == "keys":
+        data = load(path).get(argv[2]) or {}
+        for key in data if isinstance(data, dict) else []:
+            print(key)
+        return 0
     if cmd == "comments":
         comments, current = {}, []
         pattern = re.compile(r"^([A-Za-z0-9_.-]+):(\s|$)")
@@ -174,6 +185,28 @@ def main(argv):
         if cmd == "list-remove" and argv[3] in items:
             items.remove(argv[3])
         write_key(path, argv[2], items)
+        return 0
+    if cmd in ("set-item", "del-item"):
+        match = json.loads(argv[3])
+        items = [item for item in load(path).get(argv[2]) or [] if isinstance(item, dict)]
+        hits = [item for item in items if all(item.get(k) == v for k, v in match.items())]
+        if cmd == "set-item":
+            value = dict(hits[0]) if hits else dict(match)
+            value.update(parse_value(argv[4]))
+            items = [value if item in hits else item for item in items]
+            if not hits:
+                items.append(value)
+        else:
+            items = [item for item in items if item not in hits]
+        write_key(path, argv[2], items)
+        return 0
+    if cmd in ("set-map", "del-map"):
+        mapping = dict((load(path).get(argv[2]) or {}))
+        if cmd == "set-map":
+            mapping[argv[3]] = parse_value(argv[4])
+        else:
+            mapping.pop(argv[3], None)
+        write_key(path, argv[2], mapping)
         return 0
     if cmd == "tojson":
         print(json.dumps(yaml.safe_load(sys.stdin)))

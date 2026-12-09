@@ -99,9 +99,9 @@ PY
 {
   printf -- "---\n- name: CI syntax check\n  hosts: all\n  become: true\n  roles:\n"
   for d in roles/*/; do printf "    - %s\n" "$(basename "${d}")"; done
-} > /tmp/all-roles.yml
+} > "${TMPDIR:-/tmp}/gitops-all-roles-$$.yml"
 ANSIBLE_ROLES_PATH=roles ansible-playbook --syntax-check -i "localhost," -c local local.yml
-ANSIBLE_ROLES_PATH=roles ansible-playbook --syntax-check -i "localhost," -c local /tmp/all-roles.yml
+ANSIBLE_ROLES_PATH=roles ansible-playbook --syntax-check -i "localhost," -c local "${TMPDIR:-/tmp}/gitops-all-roles-$$.yml"
 ```
 
 Note: with ansible-core ≥ 2.22 use `-i "localhost," -c local`;

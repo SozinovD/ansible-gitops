@@ -17,7 +17,7 @@ extra_roles:
   # - cron
   # - proxmox_arm
   # - swap
-  # - radxa_i2c3                     # conflicts with pikvm: local.yml refuses both
+  # - radxa_i2c3                     # conflicts with pikvm (even with HID off): local.yml refuses both
   # - csi_hdmi_in
   # - pikvm
 

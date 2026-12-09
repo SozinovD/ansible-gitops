@@ -109,6 +109,10 @@
         msg: "No {{ host_config_host_vars_file }} in the host configuration repository, only group variables apply"
       when: not (host_config_host_vars_file is exists)
 
+    - name: Remember the roles listed before the host configuration
+      ansible.builtin.set_fact:
+        host_config_previous_roles: "{{ extra_roles | default([]) }}"
+
     - name: List the group variable files
       ansible.builtin.set_fact:
         host_config_group_files: "{{ (['all'] + (host_config_host_file.host_groups | default([]))) | map('regex_replace', '^', host_config_group_vars_dir ~ '/') | map('regex_replace', '$', '.yml') | list }}"
@@ -132,3 +136,7 @@
     - name: Append the host roles to the group roles
       ansible.builtin.set_fact:
         extra_roles: "{{ host_config_group_roles | default([]) + (extra_roles | default([]) | reject('in', host_config_group_roles | default([])) | list) }}"
+
+    - name: Append the roles listed before the host configuration
+      ansible.builtin.set_fact:
+        extra_roles: "{{ extra_roles + (host_config_previous_roles | default([]) | reject('in', extra_roles) | list) }}"

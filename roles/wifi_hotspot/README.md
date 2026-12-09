@@ -31,7 +31,7 @@ enter the password. Works on any Linux host with a Wi-Fi adapter.
 - Known networks are stored in `wifi_hotspot_data_dir`
   (bind-mounted to `/data` in the container).
 - Validated on a Radxa Zero 3W (Armbian, AIC8800D80 with the vendor
-  `aicwf_sdio` driver, `WIFI_COUNTRY: RU`) next to the `pikvm` Web UI on
+  `aicwf_sdio` driver) next to the `pikvm` Web UI on
   port 80: the AP comes up on channel 6, a client gets an address from
   192.168.4.2-150, the kvmd redirect answers on port 80 and the portal
   on 8080; with the Web UI stopped the portal moves to port 80 and back.
@@ -44,16 +44,26 @@ Settings in `host_vars/<hostname>.yml`:
 wifi_hotspot_interface: wlan0
 wifi_hotspot_ap_ssid: my-hotspot
 wifi_hotspot_ap_passphrase: change-me   # or put it in /etc/ansible-gitops/vars.yml
+wifi_hotspot_country: PA         # regulatory domain, ISO 3166 code, see below
 wifi_hotspot_env:                # any other service variables
-  WIFI_COUNTRY: "RU"             # a real ISO 3166 code, see below
   AP_CHANNEL: "6"
   MONITOR_INTERVAL: "30"
 ```
 
-`WIFI_COUNTRY` has to be set: the service default `00` is rejected by
-the hostapd 2.10 of the image (Debian trixie, `Invalid country_code
-'00'`), the container then retries every 5 s and never raises the AP.
-Check `sudo docker logs wifi-hotspot` after the first deployment.
+Regulatory domain: `wifi_hotspot_country` is passed to the service as
+`WIFI_COUNTRY` (hostapd `country_code`). The service default `00` is
+rejected by the hostapd 2.10 of the image (Debian trixie, `Invalid
+country_code '00'`), the container then retries every 5 s and never
+raises the AP, so the role always sets the code. The default `PA` is
+the least restrictive domain of the AIC8800 vendor driver's regulatory
+table: all 13 channels of 2.4 GHz, all of 5 GHz including 100-144, no
+DFS (no channel availability check) and 30 dBm on every channel. It
+was found by switching all 181 ISO codes of wireless-regdb with
+`iw reg set` and reading `iw phy phy0 channels`; the table belongs to
+the driver, not to wireless-regdb, so another adapter can map the same
+code differently: check `sudo docker exec wifi-hotspot iw reg get`.
+Operating under a foreign domain may violate local regulations, set
+your own code where that matters.
 
 | Variable | Default | Description |
 | --- | --- | --- |
@@ -67,8 +77,9 @@ Check `sudo docker logs wifi-hotspot` after the first deployment.
 | `wifi_hotspot_ap_ip` | `192.168.4.1` | AP address, also the address of the captive portal |
 | `wifi_hotspot_portal_port` | `80` | captive portal port (the automatic detection of the clients needs 80) |
 | `wifi_hotspot_portal_port_fallback` | `8080` | portal page port when `wifi_hotspot_portal_port` is taken on the host (then open `http://<wifi_hotspot_ap_ip>:8080` by hand) |
+| `wifi_hotspot_country` | `PA` | regulatory domain (`WIFI_COUNTRY`): the least restrictive one of the AIC8800 driver's table, see above |
 | `wifi_hotspot_data_dir` | `/var/lib/wifi-hotspot` | persistent state (known networks) |
-| `wifi_hotspot_env` | `{}` | extra service environment (`AP_IP` and `PORTAL_PORT` come from the variables above) |
+| `wifi_hotspot_env` | `{}` | extra service environment (`AP_IP`, `PORTAL_PORT` and `WIFI_COUNTRY` come from the variables above) |
 
 ## Dependencies
 

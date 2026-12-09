@@ -9,5 +9,6 @@ wifi_hotspot_ap_passphrase: hotspot
 wifi_hotspot_ap_ip: 192.168.4.1
 wifi_hotspot_portal_port: 80
 wifi_hotspot_portal_port_fallback: 8080
+wifi_hotspot_country: PA
 wifi_hotspot_data_dir: /var/lib/wifi-hotspot
 wifi_hotspot_env: {}

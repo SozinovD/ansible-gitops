@@ -13,7 +13,8 @@ services:
       AP_PASSPHRASE: {{ wifi_hotspot_ap_passphrase | to_json }}
       AP_IP: {{ wifi_hotspot_ap_ip | to_json }}
       PORTAL_PORT: {{ wifi_hotspot_portal_port_active | to_json }}
-{% for key, value in wifi_hotspot_env.items() if key not in ["AP_IP", "PORTAL_PORT"] %}
+      WIFI_COUNTRY: {{ wifi_hotspot_country | to_json }}
+{% for key, value in wifi_hotspot_env.items() if key not in ["AP_IP", "PORTAL_PORT", "WIFI_COUNTRY"] %}
       {{ key }}: {{ value | to_json }}
 {% endfor %}
     volumes:

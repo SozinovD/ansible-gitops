@@ -1,0 +1,16 @@
+---
+galaxy_info:
+  author: SozinovD
+  description: gitops-tui, the whiptail menu over the device configuration (roles, repositories, secrets, host groups)
+  license: MIT
+  min_ansible_version: "2.14"
+  platforms:
+    - name: Debian
+      versions:
+        - bookworm
+        - trixie
+    - name: Ubuntu
+      versions:
+        - noble
+
+dependencies: []

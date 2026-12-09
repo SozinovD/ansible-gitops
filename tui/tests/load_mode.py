@@ -18,6 +18,9 @@ import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import vault_mock
+
 import yaml
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -125,7 +128,8 @@ def run(work):
               "layer_group": "{{ layer_group | default('') }}", "vault_less": "{{ vault_less | default('') }}",
               "synced": "{{ gitops_repos_synced | map(attribute='name') | list }}",
               "pull_url": "{{ ansible_pull_repo_url }}", "pull_checkout": "{{ ansible_pull_checkout }}",
-              "askpass": "{{ ansible_pull_git_askpass | default('') }}"}
+              "askpass": "{{ ansible_pull_git_askpass | default('') }}", "vault_secret": "{{ vault_secret | default('') }}",
+              "pull_inventory": "{{ ansible_pull_inventory | default('') }}"}
     play["vars"] = dict(play.get("vars") or {}, report=report)
     report_file = os.path.join(work, "report.json")
     play["tasks"] = [{"name": "report", "ansible.builtin.copy": {"content": "{{ report | to_json }}", "dest": report_file, "mode": "0600"}}]
@@ -184,6 +188,7 @@ def run(work):
         "pull_url": "https://git.example.com/me/gitops.git",
         "pull_checkout": "dev",
         "askpass": overrides["gitops_repos_askpass"],
+        "pull_inventory": os.path.join(conf, "inventory"),
     }
     for key, value in expect.items():
         print(("ok    " if result.get(key) == value else "FAIL  ") + f"{key} = {result.get(key)}")
@@ -200,6 +205,7 @@ def run(work):
     if leaked:
         fails.append("askpass")
 
+    good_cfg = yaml.safe_dump(cfg)
     cfg["credentials"]["local2"] = {"kind": "https"}
     cfg["repos"].append({"name": "conflict", "url": http_url, "version": "main", "alias": "cf", "credential": "local2"})
     open(os.path.join(state, "creds", "local2"), "w").write("x-access-token\nother\n")
@@ -211,6 +217,33 @@ def run(work):
         print(proc.stdout[-1500:])
         fails.append("validation")
     server.shutdown()
+
+    # Vault: KV v2 with a login, KV v1 with a token, a refused login
+    open(os.path.join(conf, "repos.yml"), "w").write(good_cfg)
+    vault_state = os.path.join(work, "vault.json")
+    json.dump({"ansible/" + HOST: {"vault_secret": "from-vault", "k": "from-vault"}}, open(vault_state, "w"))
+    _, vport = vault_mock.serve(vault_state)
+    base = {"backend": "vault", "url": f"http://127.0.0.1:{vport}", "path": "ansible/" + HOST}
+    scenarios = [
+        ("userpass, KV v2", dict(base, auth="userpass", username="alice", password="pw", mount="secret"), "from-vault"),
+        ("token, KV v1", dict(base, auth="token", token="root", mount="kv1"), None),
+        ("token, wrong token, not required", dict(base, auth="token", token="bad", mount="secret", required=False), ""),
+    ]
+    for title, secrets_cfg, expected in scenarios:
+        open(os.path.join(conf, "vault.yml"), "w").write(yaml.safe_dump(secrets_cfg))
+        proc = execute()
+        got = json.load(open(report_file)).get("vault_secret") if os.path.exists(report_file) else None
+        good = proc.returncode == 0 and got == expected
+        print(("ok    " if good else "FAIL  ") + f"vault: {title} -> vault_secret = {got}")
+        if not good:
+            print("\n".join(l for l in proc.stdout.splitlines() if "msg" in l or "failed" in l or "fatal" in l)[:1500])
+            fails.append(title)
+    open(os.path.join(conf, "vault.yml"), "w").write(yaml.safe_dump(dict(base, auth="userpass", username="alice", password="wrong", mount="secret")))
+    proc = execute()
+    refused = proc.returncode != 0 and "could not be read" in proc.stdout and "Nothing was changed" in proc.stdout
+    print(("ok    " if refused else "FAIL  ") + "vault: a refused login fails the run before anything changes")
+    if not refused:
+        fails.append("vault refused")
     print("load mode:", "ok" if not fails else f"{len(fails)} failed: {fails}")
     return 1 if fails else 0
 

@@ -1,0 +1,2 @@
+gitops_tui_source: "{{ ansible_pull_workdir | default('/var/lib/ansible-pull') }}/tui"
+gitops_tui_target: /usr/local/bin/gitops-tui

@@ -65,7 +65,7 @@ def main(argv):
             break
         if token != "WAIT":
             os.write(fd, KEYS.get(token, token).encode())
-        alive = pump(time.time() + (delay + 1.5 if token == "WAIT" else delay if token in KEYS else 0.25))
+        alive = pump(time.time() + (delay + 3.0 if token == "WAIT" else delay if token in KEYS else 0.25))
     while alive and time.time() < deadline and pump(time.time() + 0.5):
         pass
     try:

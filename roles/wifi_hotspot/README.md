@@ -9,7 +9,9 @@ enter the password. Works on any Linux host with a Wi-Fi adapter.
 
 - Deploys the service from [templates/docker-compose.yml.j2](templates/docker-compose.yml.j2)
   with `network_mode: host` and `NET_ADMIN`/`NET_RAW` capabilities.
-- If NetworkManager is present, excludes `wifi_hotspot_interface` from its
+- If NetworkManager is present (checked by its daemon binary: on Armbian
+  the board package ships `/etc/NetworkManager/conf.d` without
+  NetworkManager), excludes `wifi_hotspot_interface` from its
   control via a drop-in in `/etc/NetworkManager/conf.d/` and restarts it before
   starting the container.
 - Captive portal port: when `wifi_hotspot_portal_port` (80) is free, the

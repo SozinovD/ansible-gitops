@@ -1,14 +1,14 @@
 ---
 - name: Check for NetworkManager
   ansible.builtin.stat:
-    path: /etc/NetworkManager/conf.d
-  register: wifi_hotspot_nm_conf_dir
+    path: /usr/sbin/NetworkManager
+  register: wifi_hotspot_nm
 
 - name: Return wifi interface to NetworkManager
   ansible.builtin.file:
     path: /etc/NetworkManager/conf.d/10-wifi-hotspot.conf
     state: absent
-  when: wifi_hotspot_nm_conf_dir.stat.exists and wifi_hotspot_nm_conf_dir.stat.isdir
+  when: wifi_hotspot_nm.stat.exists
   notify: Restart NetworkManager
 
 - name: Apply NetworkManager changes

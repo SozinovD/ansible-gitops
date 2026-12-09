@@ -5,4 +5,4 @@
 
 - name: Collect the roles of the group
   ansible.builtin.set_fact:
-    host_config_group_roles: "{{ host_config_group_roles | default([]) + (extra_roles | default([]) | difference(host_config_group_roles | default([]))) }}"
+    host_config_group_roles: "{{ host_config_group_roles | default([]) + (extra_roles | default([]) | reject('in', host_config_group_roles | default([])) | list) }}"

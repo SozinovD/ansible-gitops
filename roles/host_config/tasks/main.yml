@@ -131,4 +131,4 @@
 
     - name: Append the host roles to the group roles
       ansible.builtin.set_fact:
-        extra_roles: "{{ host_config_group_roles | default([]) + (extra_roles | default([]) | difference(host_config_group_roles | default([]))) }}"
+        extra_roles: "{{ host_config_group_roles | default([]) + (extra_roles | default([]) | reject('in', host_config_group_roles | default([])) | list) }}"

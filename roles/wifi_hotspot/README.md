@@ -37,9 +37,15 @@ wifi_hotspot_interface: wlan0
 wifi_hotspot_ap_ssid: my-hotspot
 wifi_hotspot_ap_passphrase: change-me   # or put it in /etc/ansible-gitops/vars.yml
 wifi_hotspot_env:                # any other service variables
+  WIFI_COUNTRY: "RU"             # a real ISO 3166 code, see below
   AP_CHANNEL: "6"
   MONITOR_INTERVAL: "30"
 ```
+
+`WIFI_COUNTRY` has to be set: the service default `00` is rejected by
+the hostapd 2.10 of the image (Debian trixie, `Invalid country_code
+'00'`), the container then retries every 5 s and never raises the AP.
+Check `sudo docker logs wifi-hotspot` after the first deployment.
 
 | Variable | Default | Description |
 | --- | --- | --- |

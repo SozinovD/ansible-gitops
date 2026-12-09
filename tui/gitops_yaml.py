@@ -1,133 +1,31 @@
 #!/usr/bin/env python3
-"""YAML helper of the TUI: reads documents and edits top-level keys in place.
+"""YAML helper of the TUI (command line, see yaml_edit.py for the edits).
 
-set/delete rewrite only the block of the key, so comments, the order of the
-other keys and hand-written layout survive. Values: "@file", "json:<json>"
-or a plain string. set-item/del-item edit a list of mappings by a match,
-set-map/del-map edit a mapping-valued key, rows/keys read them back.
+usage: gitops_yaml.py COMMAND FILE [ARGS]
+  get [PATH]        JSON of the document or of a dotted path (rc 3 when missing)
+  valid             rc 2 when the file is not YAML
+  top               "key<TAB>json" per top-level key
+  comments          "key<TAB>comment" per top-level key
+  rows KEY FIELDS...  one tab-separated line per mapping of a list
+  keys KEY          names of a mapping-valued key
+  set KEY VALUE     VALUE: "@file", "json:<json>", "-" (stdin as YAML) or a string
+  sety KEY [TEXT]   TEXT or stdin parsed as YAML; empty deletes the key
+  delete KEY
+  list-add | list-remove KEY ITEM   edit a list of names
+  set-item KEY MATCH VALUE   add or update a mapping of a list (MATCH, VALUE: JSON)
+  del-item KEY MATCH         remove the mappings that contain MATCH
+  set-map KEY NAME VALUE     set one entry of a mapping-valued key
+  del-map KEY NAME           delete one entry of a mapping-valued key
+  tojson / toyaml            stdin conversion
 """
 import json
 import os
 import re
 import sys
-import tempfile
 
 import yaml
 
-
-class Fail(Exception):
-    pass
-
-
-def load(path):
-    try:
-        with open(path) as fh:
-            return yaml.safe_load(fh) or {}
-    except FileNotFoundError:
-        return {}
-    except (OSError, yaml.YAMLError) as exc:
-        raise Fail(f"{path}: {exc}")
-
-
-def dump(value):
-    if isinstance(value, str):
-        return json.dumps(value)
-    return yaml.safe_dump(value, default_flow_style=False, sort_keys=False).rstrip("\n")
-
-
-def parse_value(raw):
-    if raw == "-":
-        raw = sys.stdin.read()
-    if raw.startswith("@"):
-        with open(raw[1:]) as fh:
-            return yaml.safe_load(fh)
-    if raw.startswith("json:"):
-        return json.loads(raw[5:])
-    return raw
-
-
-def render(key, value):
-    if isinstance(value, str) and "\n" not in value:
-        return [f"{key}: {json.dumps(value)}"]
-    multi = isinstance(value, str) and "\n" in value
-    literal = multi and value.endswith("\n") and not any(line != line.rstrip() for line in value.splitlines())
-    style = "|" if literal else None
-    text = yaml.safe_dump({key: value}, default_flow_style=False, sort_keys=False, default_style=style)
-    return text.rstrip("\n").split("\n")
-
-
-def block(lines, key):
-    pattern = re.compile(r"^%s:(\s|$)" % re.escape(key))
-    start = next((i for i, line in enumerate(lines) if pattern.match(line)), None)
-    if start is None:
-        return None
-    head = lines[start].split(":", 1)[1].strip()
-    end = start + 1
-    while end < len(lines):
-        line = lines[end]
-        nested = not line.strip() or line[0] in " \t" or line.lstrip().startswith("#")
-        items = (not head or head.startswith("#")) and line.startswith("- ")
-        if not (nested or items):
-            break
-        end += 1
-    while end > start + 1 and (not lines[end - 1].strip() or lines[end - 1].lstrip().startswith("#")):
-        end -= 1
-    return start, end
-
-
-def save(path, lines):
-    directory = os.path.dirname(path) or "."
-    os.makedirs(directory, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=directory)
-    try:
-        with os.fdopen(fd, "w") as fh:
-            fh.write("\n".join(lines) + "\n")
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, path)
-    except BaseException:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
-        raise
-
-
-def write_key(path, key, value=None, remove=False):
-    data = load(path)
-    if remove:
-        if key not in data:
-            return
-        del data[key]
-    else:
-        data[key] = value
-    try:
-        yaml.safe_dump(data)
-    except yaml.YAMLError as exc:
-        raise Fail(f"value is not representable: {exc}")
-    if not os.path.exists(path):
-        with open(path, "w"):
-            pass
-        os.chmod(path, 0o600)
-    with open(path) as fh:
-        text = fh.read()
-    lines = text.split("\n")[:-1] if text else []
-    span = block(lines, key)
-    if span:
-        start = span[0]
-        if remove:
-            while start > 0 and lines[start - 1].startswith("#"):
-                start -= 1
-        lines[start:span[1]] = [] if remove else render(key, value)
-    elif not remove:
-        new = render(key, value)
-        if lines and lines[-1].strip():
-            new = [""] + new
-        lines += new
-    save(path, lines)
-
-
-def at(doc, path):
-    for part in path.split("."):
-        doc = doc[int(part)] if isinstance(doc, list) else doc[part]
-    return doc
+from yaml_edit import Fail, at, dump, load, parse_value, write_key
 
 
 def main(argv):
@@ -146,16 +44,6 @@ def main(argv):
         for key, value in load(path).items():
             print(f"{key}\t{json.dumps(value)}")
         return 0
-    if cmd == "rows":
-        data = load(path).get(argv[2]) or []
-        for item in data if isinstance(data, list) else []:
-            print("\t".join(json.dumps(item.get(f), sort_keys=True) if isinstance(item, dict) and f in item else "" for f in argv[3:]))
-        return 0
-    if cmd == "keys":
-        data = load(path).get(argv[2]) or {}
-        for key in data if isinstance(data, dict) else []:
-            print(key)
-        return 0
     if cmd == "comments":
         comments, current = {}, []
         pattern = re.compile(r"^([A-Za-z0-9_.-]+):(\s|$)")
@@ -170,8 +58,29 @@ def main(argv):
         for key, text in comments.items():
             print(f"{key}\t{json.dumps(text)}")
         return 0
+    if cmd == "rows":
+        data = load(path).get(argv[2]) or []
+        for item in data if isinstance(data, list) else []:
+            print("\t".join(json.dumps(item.get(f), sort_keys=True) if isinstance(item, dict) and f in item else "" for f in argv[3:]))
+        return 0
+    if cmd == "keys":
+        data = load(path).get(argv[2]) or {}
+        for key in data if isinstance(data, dict) else []:
+            print(key)
+        return 0
     if cmd == "set":
-        write_key(path, argv[2], parse_value(argv[3]))
+        write_key(path, argv[2], parse_value(argv[3], sys.stdin.read()))
+        return 0
+    if cmd == "sety":
+        raw = sys.stdin.read() if argv[3] == "-" else argv[3]
+        if not raw.strip():
+            write_key(path, argv[2], remove=True)
+            return 0
+        try:
+            value = yaml.safe_load(raw)
+        except yaml.YAMLError as exc:
+            raise Fail(f"not YAML: {exc}")
+        write_key(path, argv[2], value)
         return 0
     if cmd == "delete":
         write_key(path, argv[2], remove=True)
@@ -192,7 +101,7 @@ def main(argv):
         hits = [item for item in items if all(item.get(k) == v for k, v in match.items())]
         if cmd == "set-item":
             value = dict(hits[0]) if hits else dict(match)
-            value.update(parse_value(argv[4]))
+            value.update(parse_value(argv[4], sys.stdin.read()))
             items = [value if item in hits else item for item in items]
             if not hits:
                 items.append(value)
@@ -203,7 +112,7 @@ def main(argv):
     if cmd in ("set-map", "del-map"):
         mapping = dict((load(path).get(argv[2]) or {}))
         if cmd == "set-map":
-            mapping[argv[3]] = parse_value(argv[4])
+            mapping[argv[3]] = parse_value(argv[4], sys.stdin.read())
         else:
             mapping.pop(argv[3], None)
         write_key(path, argv[2], mapping)

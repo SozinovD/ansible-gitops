@@ -10,7 +10,7 @@ GITOPS_REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"  # the tui/ d
 GITOPS_VARS="$GITOPS_ROOT/vars.yml"
 GITOPS_ROLES_FILE="$GITOPS_ROOT/roles.yml"
 GITOPS_REPOS_FILE="$GITOPS_ROOT/repos.yml"
-GITOPS_SECRETS_FILE="$GITOPS_ROOT/secrets.yml"
+GITOPS_VAULT_FILE="$GITOPS_ROOT/vault.yml"
 GITOPS_INVENTORY="$GITOPS_ROOT/inventory"
 GITOPS_CREDS_DIR="$GITOPS_ROOT/creds"
 GITOPS_REPOS_DIR="$GITOPS_STATE/repos"
@@ -123,6 +123,23 @@ checklist() {
   local height=$(( count + 8 ))
   [[ $height -gt 26 ]] && height=26
   wt --checklist "$text" "$height" 78 "$count" "$@" 3>&1 1>&2 2>&3
+}
+
+# host_groups: groups of the host in the device inventory, one per line
+host_groups() {
+  [[ -r "$GITOPS_INVENTORY" ]] || return 0
+  awk -v h="$HOST_NAME" '/^\[/ { g=$0; gsub(/[\[\]]/, "", g); next } $1 == h { print g }' "$GITOPS_INVENTORY"
+}
+
+# role_state STATE|vars [ROLE_DIR]: effective roles or the variables of a role
+role_state() {
+  local args=("$1" "$GITOPS_ROOT" "$GITOPS_CHECKOUT" "$GITOPS_REPOS_DIR" "$GITOPS_ROLES_FILE" "$HOST_NAME")
+  local group
+  while IFS= read -r group; do
+    args+=("$group")
+  done < <(host_groups)
+  [[ $# -gt 1 ]] && args+=(-- "$2")
+  GITOPS_VAULT_KEYS="$(vault_keys)" python3 "$GITOPS_REPO_DIR/role_state.py" "${args[@]}"
 }
 
 # show FILE [TITLE]: scrollable text

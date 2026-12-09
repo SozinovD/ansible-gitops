@@ -67,15 +67,6 @@ def variables(directory):
         yield name, value, text
 
 
-def overrides(path):
-    result = {}
-    for line in open(path) if path and os.path.exists(path) else []:
-        parts = line.rstrip("\n").split("\t")
-        if len(parts) == 3:
-            result[parts[0]] = (parts[1], parts[2])
-    return result
-
-
 def show(value):
     if value is None:
         return "—"
@@ -86,7 +77,6 @@ def show(value):
 
 def card(directory, vars_path=None):
     meta = load(os.path.join(directory, "meta", "main.yml")).get("galaxy_info", {})
-    over = overrides(vars_path)
     lines = [f"Роль: {os.path.basename(directory)}", ""]
     lines.append(f"Назначение: {meta.get('description') or '—'}")
     platforms = [f"{p.get('name')} {', '.join(p.get('versions', []))}" for p in meta.get("platforms", [])]
@@ -96,15 +86,14 @@ def card(directory, vars_path=None):
     deps = [d if isinstance(d, str) else d.get("role") for d in raw.get("dependencies", [])]
     lines.append(f"Зависимости: {', '.join(deps) or 'нет'}")
     lines.append(f"Удаление (tasks/remove.yml): {'есть' if os.path.exists(os.path.join(directory, 'tasks', 'remove.yml')) else 'нет'}")
-    lines += ["", "Переменные (значение по умолчанию -> текущее):"]
-    for name, value, text in variables(directory):
-        source, current = over.get(name, (None, None))
+    lines += ["", "Переменные: по умолчанию -> текущее значение [источник]"]
+    for line in open(vars_path) if vars_path else []:
+        name, default, source, value, flag, text = line.rstrip("\n").split("\t")
+        shown = show(json.loads(default))
         if source:
-            current = json.loads(current) if current else None
-            secret = is_secret(name) and source != "default"
-            lines.append(f"  {name}: {show(value)} -> {show('*****' if secret else current)} [{source}]")
-        else:
-            lines.append(f"  {name}: {show(value)}")
+            current = json.loads(value)
+            shown += f" -> {show('*****' if flag and not isinstance(current, (bool, type(None))) else current)} [{source}]"
+        lines.append(f"  {name}: {shown}")
         if text:
             lines.append(f"      {text}")
     return "\n".join(lines)
@@ -112,7 +101,6 @@ def card(directory, vars_path=None):
 
 def scan(root, label, prefix):
     """Roles of a directory: a roles/ collection, role dirs at the root, or the single role at the root."""
-    candidates = []
     if os.path.isdir(os.path.join(root, "roles")):
         candidates = [(d, os.path.join(root, "roles", d)) for d in sorted(os.listdir(os.path.join(root, "roles")))]
     elif os.path.exists(os.path.join(root, "tasks", "main.yml")):

@@ -29,15 +29,20 @@ roles_build() {
   CATALOG="$(python3 "$ROLE_INFO" scan "${specs[@]}" 2>/dev/null)"
 }
 
-# roles_find QUERY: catalog lines matching the name, description or README (empty = all)
+# roles_find QUERY: catalog lines matching the name, description or README
+# (empty = all); an exact name comes first, then names containing the query
 roles_find() {
   local query="${1,,}" name source dir desc
+  local exact="" named=""
   while IFS=$'\t' read -r name source dir desc; do
     [[ -n "$name" ]] || continue
-    if [[ -z "$query" || "${name,,} ${desc,,}" == *"$query"* ]] || grep -qiF -- "$query" "$dir/README.md" 2>/dev/null; then
-      printf '%s\t%s\t%s\t%s\n' "$name" "$source" "$dir" "$desc"
+    if [[ "${name,,}" == "$query" ]]; then
+      exact+="$name"$'\t'"$source"$'\t'"$dir"$'\t'"$desc"$'\n'
+    elif [[ -z "$query" || "${name,,} ${desc,,}" == *"$query"* ]] || grep -qiF -- "$query" "$dir/README.md" 2>/dev/null; then
+      named+="$name"$'\t'"$source"$'\t'"$dir"$'\t'"$desc"$'\n'
     fi
   done <<<"$CATALOG"
+  printf '%s%s' "$exact" "$named"
 }
 
 # role_dir NAME: directory of the role, empty when unknown

@@ -15,6 +15,7 @@ downloads/
 eggs/
 .eggs/
 lib/
+!tui/lib/
 lib64/
 parts/
 sdist/

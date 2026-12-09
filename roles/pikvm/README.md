@@ -217,6 +217,27 @@ images, PST state) is kept.
   with `systemctl status kvmd kvmd-nginx kvmd-otg` and `journalctl -u kvmd
   -f`.
 
+## Adding images for mass storage
+
+Upload through the Web UI (Mass Storage, the file lands in `pikvm_msd_dir`
+owned by `kvmd`), or copy one on the board:
+
+```bash
+lsblk                                   # find the flash drive, e.g. /sd[a-z]1
+sudo mount /dev/sda1 /mnt               # the Zero 3W has one Type-A port, usually taken by the Ethernet adapter: use a hub or USB-C 2 (USB 3 host port)
+sudo cp /mnt/netinst.iso /var/lib/kvmd/msd/
+sudo chown kvmd:kvmd /var/lib/kvmd/msd/netinst.iso
+sudo umount /mnt
+```
+
+Then in the Web UI select the image (CD-ROM for an ISO, Flash Drive for a
+disk image) and connect it, or over the API:
+
+```bash
+curl -sku admin:<password> -X POST 'https://<host>/api/msd/set_params?image=netinst.iso&cdrom=true'
+curl -sku admin:<password> -X POST 'https://<host>/api/msd/set_connected?connected=true'
+```
+
 ## Variables
 
 | Variable | Default | Description |

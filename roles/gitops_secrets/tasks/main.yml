@@ -33,7 +33,7 @@
         url: "{{ gitops_secrets_url }}/data/{{ gitops_secrets_path }}"
         method: GET
         headers:
-          X-Vault-Token: "{{ gitops_secrets_login.client_token | default(gitops_secrets_token) }}"
+          X-Vault-Token: "{{ gitops_secrets_login.json.auth.client_token | default(gitops_secrets_token) }}"
         status_code: [200, 400, 401, 403, 404, 429, 500, 502, 503]
         validate_certs: "{{ not (gitops_secrets_cfg.insecure | default(false) | bool) }}"
       register: gitops_secrets_v2
@@ -46,7 +46,7 @@
         url: "{{ gitops_secrets_url }}/{{ gitops_secrets_path }}"
         method: GET
         headers:
-          X-Vault-Token: "{{ gitops_secrets_login.client_token | default(gitops_secrets_token) }}"
+          X-Vault-Token: "{{ gitops_secrets_login.json.auth.client_token | default(gitops_secrets_token) }}"
         status_code: [200, 400, 401, 403, 404, 429, 500, 502, 503]
         validate_certs: "{{ not (gitops_secrets_cfg.insecure | default(false) | bool) }}"
       register: gitops_secrets_v1

@@ -69,7 +69,7 @@ def main(argv):
             print(key)
         return 0
     if cmd == "set":
-        write_key(path, argv[2], parse_value(argv[3], sys.stdin.read()))
+        write_key(path, argv[2], parse_value(argv[3], sys.stdin.read() if argv[3] == "-" else ""))
         return 0
     if cmd == "sety":
         raw = sys.stdin.read() if argv[3] == "-" else argv[3]
@@ -101,7 +101,7 @@ def main(argv):
         hits = [item for item in items if all(item.get(k) == v for k, v in match.items())]
         if cmd == "set-item":
             value = dict(hits[0]) if hits else dict(match)
-            value.update(parse_value(argv[4], sys.stdin.read()))
+            value.update(parse_value(argv[4], sys.stdin.read() if argv[4] == "-" else ""))
             items = [value if item in hits else item for item in items]
             if not hits:
                 items.append(value)
@@ -112,7 +112,7 @@ def main(argv):
     if cmd in ("set-map", "del-map"):
         mapping = dict((load(path).get(argv[2]) or {}))
         if cmd == "set-map":
-            mapping[argv[3]] = parse_value(argv[4], sys.stdin.read())
+            mapping[argv[3]] = parse_value(argv[4], sys.stdin.read() if argv[4] == "-" else "")
         else:
             mapping.pop(argv[3], None)
         write_key(path, argv[2], mapping)

@@ -3,3 +3,4 @@ external_roles_state_dir: /var/lib/ansible-gitops/requirements
 external_roles_requirements:
   - "{{ playbook_dir }}/requirements.yml"
   - /etc/ansible-gitops/requirements.yml
+  - "{{ host_config_dir | default('/var/lib/ansible-gitops/host-config') }}/requirements.yml"

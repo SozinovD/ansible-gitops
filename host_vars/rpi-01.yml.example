@@ -1,4 +1,8 @@
 ---
+# Per-device variables and role list. In this repository it is only a sample:
+# a real device reads them from its own host configuration repository
+# (host_vars/<hostname>.yml there, see README "Host configuration repository"),
+# the file here is never loaded. Values are placeholders.
 ansible_pull_interval: 15min
 
 extra_roles:
@@ -60,14 +64,14 @@ extra_roles:
 #     auth: google
 
 # oauth2_proxy_allowed_emails:     # accounts allowed to log in with Google
-#   - me@gmail.com
+#   - me@example.com
 # oauth2_proxy_cookie_domains: [.example.com]        # one login for all sites
 # oauth2_proxy_whitelist_domains: [.example.com]
 
 # netbird_management_url: https://netbird.example.com   # self-hosted; empty = cloud
 
 # t3code: server for coding agents on the host, reachable over the VPN address
-# t3code_host: 100.64.0.5          # bind to the NetBird/Tailscale IP; empty = localhost only
+# t3code_host: 100.64.0.10          # bind to the NetBird/Tailscale IP; empty = localhost only
 # t3code_lan: false                # true = listen on all LAN/tailnet addresses instead of t3code_host
 # t3code_version: latest           # or an exact version, e.g. 0.1.13
 # t3code_projects:
@@ -93,11 +97,11 @@ extra_roles:
 # network-manager is purged and the IP moves to vmbr0 during the role run
 # (run via ansible-pull or -c local, not over SSH).
 # proxmox_arm_bridge_ports: [eth0]
-# proxmox_arm_bridge_address: 192.168.1.10/24
-# proxmox_arm_bridge_gateway: 192.168.1.1
+# proxmox_arm_bridge_address: 192.0.2.10/24
+# proxmox_arm_bridge_gateway: 192.0.2.1
 # proxmox_arm_dns:
-#   - 192.168.1.1
-# proxmox_arm_node_ip: 192.168.1.10    # only if the default route is a VPN
+#   - 192.0.2.1
+# proxmox_arm_node_ip: 192.0.2.10    # only if the default route is a VPN
 # proxmox_arm_reboot: false            # keep running after the first install
 
 # swap: swap file on the disk as the overflow tier for zram (Armbian)
@@ -116,10 +120,10 @@ extra_roles:
 hermes_agent_env:
   HERMES_LOG_LEVEL: info
 
-# Secrets (bot tokens, API keys) live on the device in
-# /etc/ansible-gitops/vars.yml — see README "Variables and secrets". Example:
-#   portainer_telegram_bot_token: "123456:ABC-DEF..."
-#   portainer_telegram_api_key: "ptr_..."
+# Secrets (bot tokens, API keys) never go here — not even as placeholders next
+# to real values. They live on the device in /etc/ansible-gitops/vars.yml or in
+# the secrets store (README "Variables and secrets", "Secrets store"; sample:
+# examples/vars.yml.example).
 
-# Extra roles can also be added locally on the device in
+# Roles can also be added or removed locally on the device in
 # /etc/ansible-gitops/roles.yml — see README "Local roles".

@@ -28,7 +28,7 @@ Settings in `host_vars/<hostname>.yml`:
 
 ```yaml
 oauth2_proxy_allowed_emails:
-  - me@gmail.com
+  - me@example.com
 # or:
 # oauth2_proxy_email_domains: [example.com]
 # shared SSO cookie across sites (login once on any of them):

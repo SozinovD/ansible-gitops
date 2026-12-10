@@ -77,6 +77,12 @@
         file: "{{ gitops_conf_dir }}/roles.yml"
         name: gitops_local_roles
       when: gitops_local_roles_file.stat.exists
+    - name: Load the host configuration repository
+      ansible.builtin.include_role:
+        name: host_config
+    - name: Add the roles of the host configuration repository
+      ansible.builtin.set_fact:
+        gitops_role_list: "{{ gitops_role_list + (extra_roles | default([]) | reject('in', gitops_role_list) | list) }}"
     - name: Merge local roles into the role list
       ansible.builtin.set_fact:
         gitops_role_list: "{{ gitops_role_list + (gitops_local_roles.extra_roles | default([]) | reject('in', gitops_role_list) | list) }}"
@@ -137,6 +143,9 @@
       loop_control:
         loop_var: gitops_repo
         label: "{{ gitops_repo.name }}"
+    - name: Read the secrets store of the repository roles
+      ansible.builtin.include_role:
+        name: secrets
     - name: Read the secrets store
       vars:
         gitops_secrets_file: "{{ gitops_conf_dir }}/vault.yml"

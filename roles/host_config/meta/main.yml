@@ -1,0 +1,15 @@
+---
+galaxy_info:
+  author: SozinovD
+  description: Host configuration repository with host_vars and group_vars, synced on every ansible-pull run
+  license: MIT
+  min_ansible_version: "2.14"
+  platforms:
+    - name: Debian
+      versions:
+        - bookworm
+    - name: Ubuntu
+      versions:
+        - noble
+
+dependencies: []

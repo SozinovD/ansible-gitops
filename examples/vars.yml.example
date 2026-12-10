@@ -1,6 +1,17 @@
 ---
 # Lives on the device as /etc/ansible-gitops/vars.yml (root-only, chmod 600),
-# never in this repo. Variables here override role defaults (see README "Variables and secrets").
+# never in this repo. Variables here override role defaults and the host
+# configuration repository (see README "Variables and secrets").
+
+# Secrets store (see roles/secrets/README.md): with secrets_backend: openbao
+# in roles.yml this is the only secret on the device — the credential the
+# secrets role reads everything else with. Settings (url, auth method) live
+# in roles.yml; the auth method decides which of these keys is needed.
+# secrets_openbao_token: "hvs...."                    # auth method token
+# secrets_openbao_username: "me"                      # auth method userpass
+# secrets_openbao_password: "change-me"
+# secrets_openbao_role_id: "change-me"                # auth method approle
+# secrets_openbao_secret_id: "change-me"
 
 # portainer: initial admin password (min 12 chars), created on first run
 portainer_admin_password: "change-me-12chars"
@@ -23,7 +34,7 @@ netbird_setup_key: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
 # peer config exported from the Amnezia app), contains the peer private key
 amnezia_client_config: |
   [Interface]
-  Address = 10.13.13.2/32
+  Address = 10.8.0.2/32
   PrivateKey = ...
   [Peer]
   PublicKey = ...

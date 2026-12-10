@@ -15,7 +15,7 @@ configuration of this repository, run on the device as root
   (the main configuration repository, layered ones and their credentials),
   secrets store (Vault), host groups, host status.
 - Everything the TUI writes lives in `/etc/ansible-gitops` (root 0600):
-  `roles.yml`, `vars.yml`, `repos.yml`, `secrets.yml`, `inventory`,
+  `roles.yml`, `vars.yml`, `repos.yml`, `vault.yml`, `inventory`,
   `creds/`. The playbook applies them on the next ansible-pull run; see the
   root README.
 

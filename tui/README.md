@@ -15,7 +15,7 @@ files and talks to git and Vault, it never runs the playbook itself.
 | --- | --- | --- |
 | Роли | search by name, description or README text over the roles of the repository, the Galaxy roles and the layered repositories; role card with defaults and values in effect; add on this host, exclude, override or reset variables | `roles.yml`, `vars.yml`, `vault.yml` |
 | Репозитории | the main configuration repository, layered repositories and their credentials (SSH key generated or imported, HTTPS token); access check with `git ls-remote` | `repos.yml`, `creds/<name>` |
-| Хранилище секретов | Vault wizard, connection test, keys of the host (list, add, change, delete); keys kept in `vars.yml` | `secrets.yml`, Vault |
+| Хранилище секретов | Vault wizard, connection test, keys of the host (list, add, change, delete) kept in Vault; without Vault the keys are kept in `vars.yml` | `vault.yml`, Vault |
 | Группы хоста | groups of the host, the roles each group brings | `inventory` |
 | Хост | timer state, last run, a run started now, journal, the role list with sources | — |
 

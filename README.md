@@ -63,6 +63,34 @@ the systemd timer. Device-local files for the first run are passed with
 and `vars.yml`, root-only), so the very first run already applies the host
 configuration repository and reads the secrets store — see below.
 
+## TUI
+
+`gitops-tui` (run on the device: `sudo gitops-tui`) is a whiptail menu over
+everything this device keeps in `/etc/ansible-gitops`: add the `gitops_tui`
+role to the host and the command appears in PATH. Plain bash plus `whiptail`
+(util-linux) and `python3` with PyYAML — no extra packages on weak hosts.
+
+- **Roles** — search by name, description or README text over the roles of
+  this repository, the Galaxy roles and the layered repositories. The card
+  of a role shows every variable with its default and the value in effect
+  and where it comes from; a role is added to the host (`roles.yml`),
+  excluded (`remove_roles`) and its variables overridden or reset from the
+  same screen.
+- **Repositories** — the main configuration repository (`config_repo`:
+  where ansible-pull pulls from), layered repositories and their
+  credentials (an SSH deploy key, generated or imported, or an HTTPS token);
+  access can be checked from the menu.
+- **Secrets** — HashiCorp Vault: the wizard stores the connection in
+  `vault.yml`, the keys of the host are listed, changed and deleted in the
+  menu, and a secret of a role goes to Vault when it is configured, to
+  `vars.yml` otherwise.
+- **Groups** — the groups of the host; a group brings the `extra_roles` of
+  its `group_vars/<group>.yml` in the configuration repository.
+- **Host** — the timer state, the last run, a run started now and the
+  journal.
+
+Details and the file formats: [tui/README.md](tui/README.md).
+
 ## How it works
 
 - `ansible-pull.timer` runs `ansible-pull.service` every 30 minutes
@@ -241,6 +269,77 @@ Devices set up before the rename keep their variables in
 file to `vars.yml` and from then on reads only `vars.yml`. While both files
 exist the run warns — merge anything missing into `vars.yml` and delete
 `secrets.yml`.
+
+## Layered repositories
+
+Besides the repository ansible-pull clones, a device can layer more
+repositories on top of it (`/etc/ansible-gitops/repos.yml`, managed by the
+TUI): their `group_vars`/`host_vars` override the variables of the main
+repository and their roles are applied under an alias, so role names of
+different repositories never collide. `config_repo` in the same file points
+ansible-pull at another configuration repository (a fork, a private one).
+Every repository uses its own credential: an SSH key or an HTTPS token
+(one token per git host, the git prompts carry only the host).
+
+```yaml
+# /etc/ansible-gitops/repos.yml
+config_repo:
+  url: https://git.example.com/me/gitops.git
+  version: main
+  credential: git
+repos:
+  - name: work
+    url: git@git.example.com:me/work-roles.git
+    version: main
+    credential: sshkey
+    alias: work
+    secrets: false
+credentials:
+  git: {kind: https}
+  sshkey: {kind: ssh}
+```
+
+A layered repository is a role collection (`roles/<role>/tasks/main.yml`,
+applied as `work.<role>`), a single role (`tasks/main.yml` at its root), or
+a source of variables and secrets only. `secrets: true` marks a repository
+whose `host_vars/<hostname>.yml` wins over `vars.yml`. See
+[roles/gitops_repos](roles/gitops_repos/) and
+[`examples/repos.yml.example`](examples/repos.yml.example).
+
+## Vault through `vault.yml`
+
+Besides the `secrets` role, secrets can come from a HashiCorp Vault KV
+engine: `/etc/ansible-gitops/vault.yml` (managed by the TUI) names the
+server, the login (`token`, `userpass` or `approle`), the mount and the path
+of this host. The keys are read on every run and exposed as variables with
+the highest precedence, above the `secrets` role; an unreachable Vault fails
+the run before anything is applied. See
+[roles/gitops_secrets](roles/gitops_secrets/) and
+[`examples/vault.yml.example`](examples/vault.yml.example).
+
+The precedence of a variable, lowest to highest: role defaults →
+configuration repositories (main: group, host; the host configuration
+repository; then the layered ones) → `roles.yml` → `vars.yml` → the
+`secrets` role → Vault. `extra_roles` are collected in that order too,
+duplicates skipped: the `group_vars` files of the host groups, the
+`host_vars`, the layered repositories, the host configuration repository,
+then `/etc/ansible-gitops/roles.yml`.
+
+## Host groups
+
+A host belongs to groups through `/etc/ansible-gitops/inventory` (managed by
+the TUI, root-only); ansible-pull then runs with that inventory and the
+`group_vars/<group>.yml` of the configuration repository apply to the host:
+
+```
+# /etc/ansible-gitops/inventory
+[servers]
+host-01
+[kvm]
+host-01
+```
+
+Without the file the host is in no group and everything works as before.
 
 ## Secrets store
 
@@ -451,6 +550,9 @@ assigned to the commit, so artifact and tag always match. Push a manual tag
 | [`secrets`](roles/secrets/) | secrets from a secrets store (OpenBao) or the device `vars.yml`, loaded as variables before every other role |
 | [`host_config`](roles/host_config/) | syncs the host configuration repository (`group_vars`/`host_vars`, role assignments) and loads it before the roles |
 | [`ansible_pull`](roles/ansible_pull/) | ansible + systemd timer for self-updates |
+| [`gitops_tui`](roles/gitops_tui/) | `gitops-tui` in PATH: the whiptail menu over roles, repositories, secrets and host groups |
+| [`gitops_repos`](roles/gitops_repos/) | layered configuration and role repositories with credentials and role aliases |
+| [`gitops_secrets`](roles/gitops_secrets/) | secrets of the host from HashiCorp Vault KV |
 | [`external_roles`](roles/external_roles/) | roles from Ansible Galaxy and git repositories, installed outside the checkout |
 | [`common`](roles/common/) | base packages, shell aliases, editor, fail2ban |
 | [`docker`](roles/docker/) | Docker Engine + compose plugin, `daemon.json` |
@@ -480,6 +582,8 @@ Details, variables and dependencies are documented in each role's `README.md`.
 
 ```
 local.yml                       entry playbook for ansible-pull
+includes/                       task files included from local.yml (layered repository variables)
+tui/                            gitops-tui: whiptail menu over the device configuration
 ansible.cfg                     roles_path with the directory of external roles
 requirements.yml                external roles for host_vars (optional, not in the repo by default)
 bootstrap.sh                    initial setup
@@ -489,6 +593,9 @@ host_vars/rpi-01.yml.example   per-device variables and list of roles (example o
 roles/secrets/                  secrets from OpenBao or the device vars.yml, exposed as variables
 roles/host_config/              syncs and loads the host configuration repository
 roles/ansible_pull/             installs ansible, service, and the update timer
+roles/gitops_tui/               gitops-tui command in PATH
+roles/gitops_repos/             layered repositories, credentials, role aliases
+roles/gitops_secrets/           secrets from HashiCorp Vault KV
 roles/external_roles/           installs roles from Ansible Galaxy and git repositories
 roles/common/                   base packages, shell aliases, editor, fail2ban
 roles/docker/                   Docker Engine + compose plugin

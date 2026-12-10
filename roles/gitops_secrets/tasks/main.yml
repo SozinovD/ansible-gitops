@@ -1,0 +1,85 @@
+---
+- name: Check for the secrets store file
+  ansible.builtin.stat:
+    path: "{{ gitops_secrets_file }}"
+  register: gitops_secrets_file_stat
+
+- name: Load the secrets store file
+  ansible.builtin.include_vars:
+    file: "{{ gitops_secrets_file }}"
+    name: gitops_secrets_cfg
+  when: gitops_secrets_file_stat.stat.exists
+
+- name: Read the secrets from Vault
+  when: (gitops_secrets_cfg.backend | default('')) == 'vault'
+  vars:
+    gitops_secrets_url: "{{ gitops_secrets_cfg.url | trim('/') }}/v1"
+    gitops_secrets_path: "{{ gitops_secrets_cfg.mount }}/{{ gitops_secrets_cfg.path }}"
+    gitops_secrets_token: "{{ gitops_secrets_cfg.token | default('') }}"
+  block:
+    - name: Log in to Vault
+      ansible.builtin.uri:
+        url: "{{ gitops_secrets_url }}/auth/{{ gitops_secrets_cfg.auth_mount | default(gitops_secrets_cfg.auth) }}/login{{ '/' ~ gitops_secrets_cfg.username | default('') if gitops_secrets_cfg.auth == 'userpass' else '' }}"
+        method: POST
+        body_format: json
+        body: "{{ {'password': gitops_secrets_cfg.password | default('')} if gitops_secrets_cfg.auth == 'userpass' else {'role_id': gitops_secrets_cfg.role_id | default(''), 'secret_id': gitops_secrets_cfg.secret_id | default('')} }}"
+        status_code: 200
+        validate_certs: "{{ not (gitops_secrets_cfg.insecure | default(false) | bool) }}"
+      register: gitops_secrets_login
+      no_log: true
+      when: gitops_secrets_cfg.auth | default('token') != 'token'
+    - name: Read the secret from the KV v2 engine
+      ansible.builtin.uri:
+        url: "{{ gitops_secrets_url }}/{{ gitops_secrets_cfg.mount }}/data/{{ gitops_secrets_cfg.path }}"
+        method: GET
+        headers:
+          X-Vault-Token: "{{ gitops_secrets_login.json.auth.client_token | default(gitops_secrets_token) }}"
+        status_code: [200, 400, 401, 403, 404, 429, 500, 502, 503]
+        validate_certs: "{{ not (gitops_secrets_cfg.insecure | default(false) | bool) }}"
+      register: gitops_secrets_v2
+    - name: Refuse the answer of Vault
+      ansible.builtin.fail:
+        msg: "Vault answered HTTP {{ gitops_secrets_v2.status }} {{ gitops_secrets_v2.json.errors | default([]) | join('; ') }}"
+      when: gitops_secrets_v2.status not in [200, 404]
+    - name: Read the secret from the KV v1 engine
+      ansible.builtin.uri:
+        url: "{{ gitops_secrets_url }}/{{ gitops_secrets_path }}"
+        method: GET
+        headers:
+          X-Vault-Token: "{{ gitops_secrets_login.json.auth.client_token | default(gitops_secrets_token) }}"
+        status_code: [200, 400, 401, 403, 404, 429, 500, 502, 503]
+        validate_certs: "{{ not (gitops_secrets_cfg.insecure | default(false) | bool) }}"
+      register: gitops_secrets_v1
+      when: gitops_secrets_v2.status == 404
+    - name: Refuse the answer of Vault
+      ansible.builtin.fail:
+        msg: "Vault answered HTTP {{ gitops_secrets_v1.status }} {{ gitops_secrets_v1.json.errors | default([]) | join('; ') }}"
+      when:
+        - gitops_secrets_v2.status == 404
+        - gitops_secrets_v1.status | default(200) not in [200, 404]
+    - name: Collect the secrets
+      ansible.builtin.set_fact:
+        gitops_secrets_data: "{{ (gitops_secrets_v2.json.data.data if gitops_secrets_v2.status == 200 else gitops_secrets_v1.json.data | default({})) | default({}) }}"
+      no_log: true
+    - name: List the secrets read from Vault
+      ansible.builtin.debug:
+        msg: "Vault: {{ gitops_secrets_data | dict2items | map(attribute='key') | sort | join(', ') }} ({{ gitops_secrets_cfg.mount }}/{{ gitops_secrets_cfg.path }})"
+    - name: Expose the secrets as variables
+      ansible.builtin.set_fact:
+        "{{ item.key }}": "{{ item.value }}"
+      loop: "{{ gitops_secrets_data | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+      no_log: true
+  rescue:
+    - name: Report the unreachable secrets store
+      ansible.builtin.fail:
+        msg: >-
+          The secrets store ({{ gitops_secrets_cfg.backend }} at {{ gitops_secrets_cfg.url }},
+          {{ gitops_secrets_cfg.mount }}/{{ gitops_secrets_cfg.path }}) could not be read:
+          {{ gitops_secrets_error | default('see the failed task above') }}. Nothing was changed.
+      when: gitops_secrets_cfg.required | default(true) | bool
+    - name: Warn about the unreachable secrets store
+      ansible.builtin.debug:
+        msg: "WARNING: the secrets store could not be read, {{ gitops_secrets_cfg.required }} roles read their secrets as undefined"
+      when: not (gitops_secrets_cfg.required | default(true) | bool)

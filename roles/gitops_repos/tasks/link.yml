@@ -1,0 +1,37 @@
+---
+- name: Check the repositories that are a single role
+  ansible.builtin.stat:
+    path: "{{ gitops_repos_dir }}/{{ item.name }}/tasks/main.yml"
+  loop: "{{ gitops_repos_synced }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: gitops_repos_single
+
+- name: Link the roles of each repository
+  ansible.builtin.include_tasks: link_repo.yml
+  loop: "{{ gitops_repos_synced }}"
+  loop_control:
+    label: "{{ gitops_repo_entry.alias }}.{{ gitops_repo_entry.name }}"
+    loop_var: gitops_repo_entry
+  vars:
+    gitops_repo: "{{ gitops_repo_entry }}"
+    gitops_repo_single: "{{ gitops_repos_single.results | selectattr('item.name', '==', gitops_repo_entry.name) | map(attribute='stat.exists') | first }}"
+    gitops_repo_wanted: "{{ gitops_repos_wanted | default([]) }}"
+
+- name: Find the role links in the roles directory
+  ansible.builtin.find:
+    paths: "{{ gitops_repos_roles_dir }}"
+    file_type: link
+  register: gitops_repos_old_links
+
+- name: Remove the links of dropped repositories and roles
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ gitops_repos_old_links.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+  when:
+    - item.lnk_target is defined
+    - item.lnk_target is search('^' ~ gitops_repos_dir ~ '/')
+    - item.lnk_target not in gitops_repos_wanted | default([])

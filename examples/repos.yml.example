@@ -1,0 +1,29 @@
+---
+# Lives on the device as /etc/ansible-gitops/repos.yml (root-only, chmod 600),
+# see README "Layered repositories". Managed by the TUI (gitops-tui).
+
+# The repository ansible-pull tracks instead of the one it was started from:
+# the role sets ansible_pull_repo_url, ansible_pull_checkout and the key.
+# config_repo:
+#   url: https://git.example.com/me/gitops.git
+#   version: main
+#   credential: git
+
+# Layered repositories: variables (group_vars, host_vars) and roles. Roles are
+# applied as <alias>.<role>, so aliases must be unique.
+repos:
+  - name: work
+    url: git@git.example.com:me/work-roles.git
+    version: main
+    credential: sshkey
+    alias: work
+    # secrets: true        # its host_vars/<hostname>.yml wins over vars.yml
+
+# Credentials: a file /etc/ansible-gitops/creds/<name> written by the TUI.
+# ssh  — the private key
+# https — line 1 user, line 2 token (one credential per git host)
+credentials:
+  sshkey:
+    kind: ssh
+  # git:
+  #   kind: https

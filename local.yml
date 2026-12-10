@@ -2,19 +2,21 @@
 - name: Self-managed host configuration
   hosts: all
   become: true
+  vars:
+    gitops_conf_dir: /etc/ansible-gitops
   pre_tasks:
     - name: Check for legacy secrets file
       ansible.builtin.stat:
-        path: /etc/ansible-gitops/secrets.yml
+        path: "{{ gitops_conf_dir }}/secrets.yml"
       register: gitops_legacy_secrets_file
     - name: Check for host vars file
       ansible.builtin.stat:
-        path: /etc/ansible-gitops/vars.yml
+        path: "{{ gitops_conf_dir }}/vars.yml"
       register: gitops_vars_file
     - name: Migrate the legacy secrets file to vars.yml
       ansible.builtin.copy:
-        src: /etc/ansible-gitops/secrets.yml
-        dest: /etc/ansible-gitops/vars.yml
+        src: "{{ gitops_conf_dir }}/secrets.yml"
+        dest: "{{ gitops_conf_dir }}/vars.yml"
         remote_src: true
         owner: root
         group: root
@@ -25,48 +27,73 @@
     - name: Warn about the legacy secrets file
       ansible.builtin.debug:
         msg: >-
-          Both /etc/ansible-gitops/vars.yml and /etc/ansible-gitops/secrets.yml
+          Both {{ gitops_conf_dir }}/vars.yml and {{ gitops_conf_dir }}/secrets.yml
           exist, secrets.yml is ignored: merge it into vars.yml and remove it
       when:
         - gitops_legacy_secrets_file.stat.exists
         - gitops_vars_file.stat.exists
     - name: Load host variables and secrets
       ansible.builtin.include_vars:
-        file: /etc/ansible-gitops/vars.yml
+        file: "{{ gitops_conf_dir }}/vars.yml"
+        name: gitops_vars_file_data
       when: gitops_vars_file.stat.exists or gitops_legacy_secrets_file.stat.exists
+    - name: Expose host variables and secrets
+      ansible.builtin.set_fact:
+        "{{ item.key }}": "{{ item.value }}"
+      loop: "{{ gitops_vars_file_data | default({}) | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+    - name: Sync the layered repositories
+      ansible.builtin.include_role:
+        name: gitops_repos
+    - name: Collect the role list
+      ansible.builtin.set_fact:
+        gitops_role_list: []
+    - name: Load the group variables of the repository
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/group_vars/{{ item }}.yml"
+        name: "{{ 'gitops_group_' ~ item }}"
+      loop: "{{ ['all'] + group_names }}"
+      when: (playbook_dir ~ '/group_vars/' ~ item ~ '.yml') is exists
+    - name: Add the roles of the repository groups
+      ansible.builtin.set_fact:
+        gitops_role_list: "{{ gitops_role_list + ((vars['gitops_group_' ~ item] | default({})).extra_roles | default([]) | reject('in', gitops_role_list) | list) }}"
+      loop: "{{ ['all'] + group_names }}"
+    - name: Add the roles of the repository host variables
+      ansible.builtin.set_fact:
+        gitops_role_list: "{{ gitops_role_list + (extra_roles | default([]) | reject('in', gitops_role_list) | list) }}"
+    - name: Load the layered repositories with variables
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/includes/layered_repo.yml"
+      loop: "{{ gitops_repos_synced | default([]) | rejectattr('secrets') | list }}"
+      loop_control:
+        loop_var: gitops_repo
+        label: "{{ gitops_repo.name }}"
     - name: Check for local roles file
       ansible.builtin.stat:
-        path: /etc/ansible-gitops/roles.yml
+        path: "{{ gitops_conf_dir }}/roles.yml"
       register: gitops_local_roles_file
     - name: Load local roles
       ansible.builtin.include_vars:
-        file: /etc/ansible-gitops/roles.yml
+        file: "{{ gitops_conf_dir }}/roles.yml"
         name: gitops_local_roles
       when: gitops_local_roles_file.stat.exists
-    - name: Expose local role variables
-      ansible.builtin.set_fact:
-        "{{ item.key }}": "{{ item.value }}"
-      loop: "{{ gitops_local_roles | dict2items | rejectattr('key', 'in', ['extra_roles', 'remove_roles', 'ansible_pull_checkout']) | list }}"
-      loop_control:
-        label: "{{ item.key }}"
-      when:
-        - gitops_local_roles_file.stat.exists
-        - item.key not in (hostvars[inventory_hostname] | list)
     - name: Load the host configuration repository
       ansible.builtin.include_role:
         name: host_config
-    - name: Reload host variables over the host configuration
-      ansible.builtin.include_vars:
-        file: /etc/ansible-gitops/vars.yml
-      when: gitops_vars_file.stat.exists or gitops_legacy_secrets_file.stat.exists
-    - name: Merge local roles into extra_roles
+    - name: Add the roles of the host configuration repository
       ansible.builtin.set_fact:
-        extra_roles: "{{ extra_roles | default([]) + (gitops_local_roles.extra_roles | default([]) | reject('in', extra_roles | default([])) | list) }}"
+        gitops_role_list: "{{ gitops_role_list + (extra_roles | default([]) | reject('in', gitops_role_list) | list) }}"
+    - name: Merge local roles into the role list
+      ansible.builtin.set_fact:
+        gitops_role_list: "{{ gitops_role_list + (gitops_local_roles.extra_roles | default([]) | reject('in', gitops_role_list) | list) }}"
       when: gitops_local_roles_file.stat.exists
     - name: Merge local remove_roles
       ansible.builtin.set_fact:
         remove_roles: "{{ (remove_roles | default([])) + (gitops_local_roles.remove_roles | default([]) | reject('in', remove_roles | default([])) | list) }}"
       when: gitops_local_roles_file.stat.exists
+    - name: Set the role list
+      ansible.builtin.set_fact:
+        extra_roles: "{{ gitops_role_list }}"
     - name: Refuse the conflicting pikvm and radxa_i2c3 roles
       ansible.builtin.fail:
         msg: >-
@@ -89,8 +116,42 @@
         - gitops_local_roles_file.stat.exists
         - gitops_local_roles.ansible_pull_checkout is defined
         - gitops_local_roles.ansible_pull_checkout | length > 0
+    - name: Check for the local inventory file
+      ansible.builtin.stat:
+        path: "{{ gitops_conf_dir }}/inventory"
+      register: gitops_inventory_file
+    - name: Use the local inventory with the host groups
+      ansible.builtin.set_fact:
+        ansible_pull_inventory: "{{ gitops_conf_dir }}/inventory"
+      when: gitops_inventory_file.stat.exists
+    - name: Expose local role variables
+      ansible.builtin.set_fact:
+        "{{ item.key }}": "{{ item.value }}"
+      loop: "{{ gitops_local_roles | dict2items | rejectattr('key', 'in', ['extra_roles', 'remove_roles', 'ansible_pull_checkout']) | list }}"
+      loop_control:
+        label: "{{ item.key }}"
+      when: gitops_local_roles_file.stat.exists
+    - name: Keep vars.yml above roles.yml
+      ansible.builtin.set_fact:
+        "{{ item.key }}": "{{ item.value }}"
+      loop: "{{ gitops_vars_file_data | default({}) | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+    - name: Load the layered repositories with secrets
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/includes/layered_repo.yml"
+      loop: "{{ gitops_repos_synced | default([]) | selectattr('secrets') | list }}"
+      loop_control:
+        loop_var: gitops_repo
+        label: "{{ gitops_repo.name }}"
+    - name: Read the secrets store of the repository roles
+      ansible.builtin.include_role:
+        name: secrets
+    - name: Read the secrets store
+      vars:
+        gitops_secrets_file: "{{ gitops_conf_dir }}/vault.yml"
+      ansible.builtin.include_role:
+        name: gitops_secrets
   roles:
-    - role: secrets
     - role: ansible_pull
     - role: external_roles
   tasks:

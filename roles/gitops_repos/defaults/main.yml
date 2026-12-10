@@ -1,0 +1,8 @@
+gitops_repos_file: /etc/ansible-gitops/repos.yml
+gitops_repos_dir: /var/lib/ansible-gitops/repos
+gitops_repos_roles_dir: /var/lib/ansible-gitops/roles
+gitops_repos_creds_dir: /etc/ansible-gitops/creds
+gitops_repos_askpass: /etc/ansible-gitops/git-askpass
+gitops_repos_owner: root
+gitops_repos_group: root
+gitops_repos_ssh_opts: "-o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"

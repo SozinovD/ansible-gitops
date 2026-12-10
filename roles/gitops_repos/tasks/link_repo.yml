@@ -1,0 +1,39 @@
+---
+- name: Find the roles of the repository
+  ansible.builtin.find:
+    paths: "{{ gitops_repos_dir }}/{{ gitops_repo.name }}/roles"
+    patterns: main.yml
+    recurse: true
+    depth: 3
+  register: gitops_repo_files
+  failed_when: false
+  when:
+    - not gitops_repo_single
+    - (gitops_repos_dir ~ '/' ~ gitops_repo.name ~ '/roles') is directory
+
+- name: List the role directories of the repository
+  ansible.builtin.set_fact:
+    gitops_repo_roles: >-
+      {%- set paths = [gitops_repos_dir ~ '/' ~ gitops_repo.name] if gitops_repo_single
+           else gitops_repo_files.files | default([]) | selectattr('path', 'match', '.*/roles/[^/]+/tasks/main.yml$')
+                | map(attribute='path') | map('regex_replace', '/tasks/main.yml$', '') | list -%}
+      {%- set out = [] -%}
+      {%- for path in paths -%}
+      {% if out.append({'name': path | basename, 'path': path, 'alias': gitops_repo.alias}) %}{% endif -%}
+      {%- endfor -%}
+      {{- out -}}
+
+- name: Link the roles of the repository under its alias
+  ansible.builtin.file:
+    src: "{{ item.path }}"
+    dest: "{{ gitops_repos_roles_dir }}/{{ gitops_repo.alias }}.{{ item.name }}"
+    state: link
+    force: true
+  loop: "{{ gitops_repo_roles }}"
+  loop_control:
+    label: "{{ gitops_repo.alias }}.{{ item.name }}"
+
+- name: Remember the roles of the repository
+  ansible.builtin.set_fact:
+    gitops_repos_wanted: "{{ gitops_repo_wanted + (gitops_repo_roles | map(attribute='path') | list) }}"
+    gitops_repos_role_owner: "{{ gitops_repos_role_owner | default({}) | combine(dict(gitops_repo_roles | map(attribute='name') | zip(gitops_repo_roles | map(attribute='alias')))) }}"

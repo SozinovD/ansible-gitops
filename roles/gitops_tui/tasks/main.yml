@@ -1,0 +1,7 @@
+---
+- name: Link the TUI into PATH
+  ansible.builtin.file:
+    src: "{{ gitops_tui_source }}/gitops-tui"
+    dest: "{{ gitops_tui_target }}"
+    state: link
+    force: true

@@ -1,0 +1,36 @@
+---
+- name: List the variable files of the layered repository
+  ansible.builtin.set_fact:
+    gitops_layer_vars: {}
+    gitops_layer_roles: []
+    gitops_layer_files: "{{ ([gitops_repos_dir ~ '/' ~ gitops_repo.name ~ '/group_vars/all.yml'] + (group_names | map('regex_replace', '^(.*)$', gitops_repos_dir ~ '/' ~ gitops_repo.name ~ '/group_vars/\\1.yml') | list) + [gitops_repos_dir ~ '/' ~ gitops_repo.name ~ '/host_vars/' ~ inventory_hostname ~ '.yml']) | select('exists') | list }}"
+
+- name: Load the variable files of the layered repository
+  ansible.builtin.include_vars:
+    file: "{{ item }}"
+    name: "gitops_layer_{{ gitops_repo.name }}_{{ gitops_layer_index }}"
+  loop: "{{ gitops_layer_files }}"
+  loop_control:
+    index_var: gitops_layer_index
+
+- name: Merge the variable files of the layered repository
+  ansible.builtin.set_fact:
+    gitops_layer_vars: "{{ gitops_layer_vars | combine(vars['gitops_layer_' ~ gitops_repo.name ~ '_' ~ gitops_layer_index | string]) }}"
+    gitops_layer_roles: "{{ gitops_layer_roles + (vars['gitops_layer_' ~ gitops_repo.name ~ '_' ~ gitops_layer_index | string].extra_roles | default([])) }}"
+  loop: "{{ gitops_layer_files }}"
+  loop_control:
+    index_var: gitops_layer_index
+
+- name: Expose the variables of the layered repository
+  ansible.builtin.set_fact:
+    "{{ item.key }}": "{{ item.value }}"
+  loop: "{{ gitops_layer_vars | dict2items | rejectattr('key', 'in', ['extra_roles', 'remove_roles']) | list }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Add the roles of the layered repository
+  ansible.builtin.set_fact:
+    gitops_role_list: "{{ gitops_role_list + ([gitops_repos_role_owner[item] ~ '.' ~ item] if item in gitops_repos_role_owner | default({}) and '.' not in item else [item]) | reject('in', gitops_role_list) | list }}"
+  loop: "{{ gitops_layer_roles }}"
+  loop_control:
+    label: "{{ item }}"

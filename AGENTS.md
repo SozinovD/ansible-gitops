@@ -117,6 +117,28 @@ placeholders.
   becomes a top-level variable unless `vars.yml` already defines it
   (set_fact, so it wins over the host configuration repository).
 
+  A variable defined in both the configuration repository and `roles.yml`
+  takes the value from `roles.yml`; `vars.yml` beats both.
+- Layered repositories (`/etc/ansible-gitops/repos.yml`, `roles/gitops_repos`,
+  variables loaded by `includes/layered_repo.yml`): each repository has an
+  `alias`, its roles are linked into the `roles_path` as `<alias>.<role>`;
+  one HTTPS credential per git host. Secrets store: `roles/gitops_secrets`
+  (`vault.yml`, Vault KV v1/v2), highest variable precedence. Host groups:
+  `/etc/ansible-gitops/inventory` sets `ansible_pull_inventory`.
+- `tui/` is the whiptail menu over these device files (`tui/README.md`). A
+  new device-side file or key needs both sides: the role or `local.yml`
+  pre_tasks that read it and the screen in `tui/lib/ui_*.sh` that writes it;
+  YAML is edited through `tui/gitops_yaml.py` (top-level keys only).
+- Executing tests (the TUI in a pty, load-mode playbooks) never run on the
+  workstation or on a production host's real config: `tui/tests/remote.sh`
+  copies the tree to a device and runs `tui/tests/smoke.sh` and
+  `tui/tests/load_mode.py` in temp dirs (the load-mode harness overrides
+  every default of `gitops_repos` and refuses the real paths). The one
+  exception, `tui/tests/kvm_e2e.sh`, is started on the workstation and only
+  drives: it asks the API of the PiKVM from here and starts the TUI on a
+  free virtual terminal of the device over ssh. Locally only
+  `bash -n`, the YAML parse and `--syntax-check`.
+
 ## Adding a role: checklist
 
 1. `roles/<name>/` with defaults/tasks/meta (+ handlers/templates) following
@@ -154,9 +176,9 @@ PY
 {
   printf -- "---\n- name: CI syntax check\n  hosts: all\n  become: true\n  roles:\n"
   for d in roles/*/; do printf "    - %s\n" "$(basename "${d}")"; done
-} > /tmp/all-roles.yml
+} > "${TMPDIR:-/tmp}/gitops-all-roles-$$.yml"
 ANSIBLE_ROLES_PATH=roles ansible-playbook --syntax-check -i "localhost," -c local local.yml
-ANSIBLE_ROLES_PATH=roles ansible-playbook --syntax-check -i "localhost," -c local /tmp/all-roles.yml
+ANSIBLE_ROLES_PATH=roles ansible-playbook --syntax-check -i "localhost," -c local "${TMPDIR:-/tmp}/gitops-all-roles-$$.yml"
 ```
 
 Note: with ansible-core ≥ 2.22 use `-i "localhost," -c local`;

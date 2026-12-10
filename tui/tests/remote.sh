@@ -3,15 +3,16 @@
 # files, no ignored ones) replaces the copy in ~/gitops-tui there and the
 # command runs inside it. Nothing is installed, nothing is written outside
 # that directory and the temp dirs the tests create.
-# usage: tests/remote.sh [HOST]                  sync and run the full test suite
+# usage: tests/remote.sh [HOST]                  sync and run smoke + load mode
 #        tests/remote.sh [HOST] COMMAND...       sync and run
 #        tests/remote.sh [HOST] --bg COMMAND...  sync, run in the background (log: ~/gitops-tui.log)
 #        tests/remote.sh [HOST] --log [N]        last N lines of the log (default 40) and the status
 #        tests/remote.sh [HOST] --sh COMMAND...  run in the existing copy, no sync
 #        tests/remote.sh [HOST] --sync          only copy the working tree
+# The last step, tests/kvm_e2e.sh, is started on the workstation, not from here.
 set -euo pipefail
 
-SSH=(ssh -o BatchMode=yes -o ConnectTimeout=15)
+SSH=(ssh -o BatchMode=yes -o ConnectTimeout=15 -o IdentitiesOnly=yes -i "$HOME/.ssh/id_ed25519_test")
 HOST="${1:-device-01}"
 MODE="${2:-}"
 case "$MODE" in
@@ -24,8 +25,8 @@ case "$MODE" in
 esac
 [[ $# -gt 0 ]] && shift
 [[ "$MODE" == --bg || "$MODE" == --sh || "$MODE" == --sync ]] && shift
-# the full run: pty smoke, load mode, then the end-to-end check through the PiKVM
-CMD="${*:-cd tui && TERM=xterm bash tests/smoke.sh; cd .. && python3 tui/tests/load_mode.py; cd tui && bash tests/kvm_e2e.sh; echo \"kvm rc=\$?\"}"
+# the device run: pty smoke, then load mode (the KVM step follows from the workstation)
+CMD="${*:-cd tui && TERM=xterm bash tests/smoke.sh; cd .. && python3 tui/tests/load_mode.py}"
 REMOTE_DIR="gitops-tui"
 
 cd "$(dirname "$BASH_SOURCE[0]}")/../.."

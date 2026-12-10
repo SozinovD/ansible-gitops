@@ -80,7 +80,10 @@ Communication with the user: concise, in Russian.
   workstation or on a production host's real config: `tui/tests/remote.sh`
   copies the tree to a device and runs `tui/tests/smoke.sh` and
   `tui/tests/load_mode.py` in temp dirs (the load-mode harness overrides
-  every default of `gitops_repos` and refuses the real paths). Locally only
+  every default of `gitops_repos` and refuses the real paths). The one
+  exception, `tui/tests/kvm_e2e.sh`, is started on the workstation and only
+  drives: it asks the API of the PiKVM from here and starts the TUI on a
+  free virtual terminal of the device over ssh. Locally only
   `bash -n`, the YAML parse and `--syntax-check`.
 
 ## Adding a role: checklist

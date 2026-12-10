@@ -1,33 +1,68 @@
 #!/usr/bin/env bash
-# End-to-end check of the TUI through the PiKVM (the last step of a test run).
-# The TUI runs on a free virtual terminal of this device, the keys go over the
-# HID of the PiKVM and the frames come back from its streamer; the frames are
-# compared block by block (tests/jpeg_dc.py, no image libraries needed).
-# env: PIKVM_URL (https://kvm-01, its host must be resolved on the device), PIKVM_USER, PIKVM_PASS —
-#      login of the PiKVM Web UI; KVM_OUT — directory for the frames (default ~/gitops-tui-kvm/<time>).
+# End-to-end check of the TUI through the PiKVM (the last step of a test run),
+# started on the workstation. The PiKVM is asked over its API from here: the
+# keys go over its HID to the device it is wired to, the frames come back from
+# its streamer and are compared block by block (tests/jpeg_dc.py, no image
+# libraries needed). The TUI itself is started on a free virtual terminal of
+# that device over ssh and runs there against a temporary root.
+# usage: tests/kvm_e2e.sh [DEVICE]       the tree is synced to ~/gitops-tui on the device first
+# env: PIKVM_URL (https://kvm-01), PIKVM_USER, PIKVM_PASS — the login of the PiKVM Web UI,
+#      read from /etc/ansible-gitops/vars.yml of the PiKVM host over ssh when not set;
+#      SSH_OPTS — options of ssh to both boards (the key of the stand by default);
+#      KVM_OUT — directory for the frames (default ~/gitops-tui-kvm/<time>).
 set -euo pipefail
 
 cd "$(dirname "$BASH_SOURCE[0]}")/.."
-OUT="${KVM_OUT:-$HOME/gitops-tui-kvm/$(date +%Y%m%d-%H%M%S)}"
+DEVICE="${1:-device-01}"
 PIKVM_URL="${PIKVM_URL:-https://kvm-01}"
+PIKVM_HOST="${PIKVM_URL#*://}"; PIKVM_HOST="${PIKVM_HOST%%/*}"
+SSH_OPTS="${SSH_OPTS:--o IdentitiesOnly=yes -i $HOME/.ssh/id_ed25519_test}"
+OUT="${KVM_OUT:-$HOME/gitops-tui-kvm/$(date +%Y%m%d-%H%M%S)}"
 fails=0
 
 ok() { echo "ok    $1"; }
-bad() { echo "FAIL  $1"; fails=$(( fails + 1 )); }
+bad() { echo "FAIL  $1"; fails=$(( fails + 1)); }
 
-[[ -n "${PIKVM_USER:-}" && -n "${PIKVM_PASS:-}" ]] || { echo "kvm: set PIKVM_USER and PIKVM_PASS (login of the PiKVM Web UI)"; exit 2; }
-sudo -n true 2>/dev/null || { echo "kvm: needs passwordless sudo for openvt/chvt"; exit 2; }
-PIKVM_HOST="${PIKVM_URL#*://}"; PIKVM_HOST="${PIKVM_HOST%%/*}"
-[[ "$PIKVM_HOST" =~ ^[0-9.]+$ ]] || getent hosts "$PIKVM_HOST" >/dev/null || { echo "kvm: $PIKVM_HOST is not resolved on this device, set PIKVM_URL with its IP address"; exit 2; }
+# host COMMAND: runs COMMAND on a board of the stand as t3code
+host() { ssh -o BatchMode=yes -o ConnectTimeout=15 $SSH_OPTS "t3code@$1" "${@:2}"; }
+
+if [[ -z "${PIKVM_USER:-}" || -z "${PIKVM_PASS:-}" ]]; then
+  creds="$(host "$PIKVM_HOST" "sudo -n grep -E '^pikvm_admin_(user|password):' /etc/ansible-gitops/vars.yml" 2>/dev/null || true)"
+  value() { sed -n "s/^$1:[[:space:]]*//p" <<<"$creds" | head -1 | tr -d "\"'"; }
+  PIKVM_USER="${PIKVM_USER:-$(value pikvm_admin_user)}"
+  PIKVM_PASS="${PIKVM_PASS:-$(value pikvm_admin_password)}"
+  PIKVM_USER="${PIKVM_USER:-admin}"
+fi
+[[ -n "${PIKVM_PASS:-}" ]] || { echo "kvm: no login of the PiKVM Web UI: set PIKVM_USER and PIKVM_PASS or give ssh access to $PIKVM_HOST"; exit 2; }
 mkdir -p "$OUT"
 
-api() { curl -sk --max-time 20 -u "$PIKVM_USER:$PIKVM_PASS" "$@"; }
+api() { curl -sk --max-time 30 -u "$PIKVM_USER:$PIKVM_PASS" "$@"; }
+code="$(api -o /dev/null -w '%{http_code}' "$PIKVM_URL/api/info" || true)"
+[[ "$code" == 200 ]] || { echo "kvm: the PiKVM API at $PIKVM_URL answered HTTP $code to the login"; exit 2; }
+ok "login of the PiKVM API"
+bash tests/remote.sh "$DEVICE" --sync >/dev/null
 
-# snapshot NAME: a frame of the streamer, checked to be a JPEG
+# the streamer captures only for a connected client: a WebSocket session stays open
+PIKVM_PORT=443
+[[ "$PIKVM_URL" == http://* ]] && PIKVM_PORT=80
+export PIKVM_USER PIKVM_PASS
+python3 tests/kvm_ws.py "$PIKVM_HOST" "$PIKVM_PORT" >"$OUT/ws.log" 2>&1 &
+WS_PID=$!
+WORK=""
+cleanup() {
+  kill "$WS_PID" 2>/dev/null || true
+  [[ -n "$WORK" ]] || return 0
+  host "$DEVICE" "sudo -n fuser -k 'tty${vt[0]}' >/dev/null 2>&1; sudo -n chvt $PREV_VT >/dev/null 2>&1; rm -rf '$WORK'" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+# snapshot NAME [QUIET]: a frame of the streamer, checked to be a JPEG
 snapshot() {
   local code
-  code="$(api -o "$OUT/$1.jpg" -w '%{http_code}' "$PIKVM_URL/api/streamer/snapshot")"
-  [[ "$code" == 200 && "$(head -c 2 "$OUT/$1.jpg" | od -An -tx1 | tr -d ' ')" == ffd8 ]] || { echo "snapshot $1: HTTP $code, $(head -c 120 "$OUT/$1.jpg")"; return 1; }
+  code="$(api -o "$OUT/$1.jpg" -w '%{http_code}' "$PIKVM_URL/api/streamer/snapshot?preview=true&preview_max_width=1280&preview_max_height=720&preview_quality=90" || true)"
+  [[ "$code" == 200 && "$(head -c 2 "$OUT/$1.jpg" | od -An -tx1 | tr -d ' ')" == ffd8 ]] && return 0
+  [[ -n "${2:-}" ]] || echo "snapshot $1: HTTP $code, $(head -c 120 "$OUT/$1.jpg")"
+  return 1
 }
 
 # key NAME [NAME...]: press and release of keys, the names are the code values of
@@ -60,34 +95,38 @@ self="$(python3 tests/jpeg_dc.py tests/fixtures/frame_a.jpg tests/fixtures/frame
 same="$(python3 tests/jpeg_dc.py tests/fixtures/frame_a.jpg tests/fixtures/frame_a.jpg)"
 if [[ "$same" == *"mean_diff=0.0 changed=0.000"* ]] && above "$self" 0.3; then ok "frame decoder self-check ($self)"; else bad "frame decoder self-check ($self / $same)"; fi
 
-VT="$(for n in 4 5 6 7 3; do sudo -n fuser "tty$n" >/dev/null 2>&1 || { echo "$n"; break; }; done)"
-[[ -n "$VT" ]] || { echo "kvm: no free virtual terminal"; exit 2; }
-PREV_VT="$(sudo -n fgconsole || echo 1)"
-WORK="$(mktemp -d)"
-TUI_PID=""
-cleanup() {
-  [[ -n "$TUI_PID" ]] && sudo -n kill "$TUI_PID" 2>/dev/null
-  sudo -n chvt "$PREV_VT" 2>/dev/null
-  rm -rf "$WORK"
-}
-trap cleanup EXIT
+# the TUI on a free virtual terminal of the device. Its output wakes the HDMI
+# link of the PiKVM (a blanked desktop sends no signal), so the first frame is
+# polled after the switch.
+mapfile -t vt < <(host "$DEVICE" 'for n in 1 2 3 4 5 6; do sudo -n fuser "/dev/tty$n" >/dev/null 2>&1 || { echo "$n"; break; }; done; sudo -n fgconsole 2>/dev/null || echo 1') || true
+[[ -n "${vt[0]:-}" ]] || { echo "kvm: no free virtual terminal on $DEVICE"; exit 2; }
+PREV_VT="${vt[1]:-1}"
+WORK="$(host "$DEVICE" mktemp -d)"
+host "$DEVICE" 'bash -s' -- "${vt[0]}" "$WORK" <<'REMOTE'
+set -e
+mkdir -p "$2"
+cd "$HOME/gitops-tui/tui"
+setsid nohup sudo -n openvt -c "$1" -s -- sudo -n -u "$(id -un)" env HOME="$HOME" TERM=linux LANG=C.UTF-8 \
+  GITOPS_ROOT="$2/etc" GITOPS_STATE="$2/state" GITOPS_CHECKOUT="$HOME/gitops-tui" \
+  bash "$HOME/gitops-tui/tui/gitops-tui" >/dev/null 2>&1 </dev/null &
+REMOTE
 
-snapshot 01-before || { bad "no frame from the PiKVM at $PIKVM_URL (login of the Web UI, HID and streamer must be enabled)"; echo "kvm: $fails failed"; exit "$fails"; }
-sudo -n openvt -c "$VT" -s -- sudo -u "$USER" env HOME="$HOME" TERM=linux LANG=C.UTF-8 \
-  GITOPS_ROOT="$WORK/etc" GITOPS_STATE="$WORK/state" GITOPS_CHECKOUT="$PWD/.." \
-  bash "$PWD/gitops-tui" >/dev/null 2>&1 &
-TUI_PID=$!
-sleep 5
-snapshot 02-main || bad "no frame with the TUI"
-changed 01-before 02-main 0.015
+for _ in $(seq 1 20); do sleep 2; snapshot 01-main quiet && break; done \
+  || { bad "no frame of the TUI on $DEVICE through the PiKVM (HID and streamer must be enabled)"; echo "kvm: $fails failed"; exit "$fails"; }
+ok "the TUI is on the screen of $DEVICE"
 key ArrowDown ArrowDown Enter
 sleep 1
-snapshot 03-secrets
-changed 02-main 03-secrets 0.004
-key Escape Escape Escape Escape
-sleep 2
-snapshot 04-after
-changed 03-secrets 04-after 0.004
-changed 01-before 04-after 0.0001 && true
+snapshot 02-secrets
+changed 01-main 02-secrets 0.004
+key Escape
+sleep 1
+snapshot 03-menu
+changed 02-secrets 03-menu 0.004
+out="$(python3 tests/jpeg_dc.py "$OUT/01-main.jpg" "$OUT/03-menu.jpg")"
+if above "$out" 0.02; then bad "Esc does not return to the main menu ($out)"; else ok "Esc returns to the main menu ($out)"; fi
+key Escape
+closed=no
+for _ in 1 2 3 4 5 6; do sleep 1; host "$DEVICE" "sudo -n fuser '/dev/tty${vt[0]}'" >/dev/null 2>&1 || { closed=yes; break; }; done
+if [[ "$closed" == yes ]]; then ok "Esc on the main menu closes the TUI"; else bad "the TUI is still running on $DEVICE"; fi
 echo "kvm: $([ $fails -eq 0 ] && echo ok || echo "$fails failed"), frames: $OUT"
 exit "$fails"

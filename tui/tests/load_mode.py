@@ -126,6 +126,7 @@ def run(work):
         "gitops_repos_askpass": os.path.join(state, "askpass"),
         "gitops_repos_owner": pwd.getpwuid(os.getuid()).pw_name,
         "gitops_repos_group": grp.getgrgid(os.getgid()).gr_name,
+        "secrets_file": os.path.join(conf, "vars.yml"),
     }
     defaults = yaml.safe_load(open(os.path.join(REPO, "roles", "gitops_repos", "defaults", "main.yml")))
     missing = [key for key in defaults if key not in overrides and key != "gitops_repos_ssh_opts"]

@@ -65,8 +65,12 @@ is asked from here, the TUI runs on the device. Static checks are local:
 ```
 bash tui/tests/remote.sh device-01 --bg               # sync the tree, smoke + load mode in the background
 bash tui/tests/remote.sh device-01 --log              # log tail and status
-bash tui/tests/kvm_e2e.sh device-01                   # sync the tree, the KVM step from the workstation
+PIKVM_URL=https://kvm-01 bash tui/tests/kvm_e2e.sh device-01   # sync the tree, the KVM step from the workstation
 ```
+
+`device-01` and `kvm-01` stand for ssh destinations: the user and the key
+of each host come from `~/.ssh/config` or from `GITOPS_SSH_OPTS`
+(`remote.sh`) and `SSH_OPTS` (`kvm_e2e.sh`).
 
 1. `tests/smoke.sh` — walks the menus in a pty (`tests/tty_run.py`) against
    a temporary root: search, add a role, override a variable, add a
@@ -76,14 +80,13 @@ bash tui/tests/kvm_e2e.sh device-01                   # sync the tree, the KVM s
    variable precedence, the layered repositories (with a local git server
    asking for Basic auth), the alias links and Vault (`tests/vault_mock.py`).
    Nothing is applied.
-3. `tests/kvm_e2e.sh [DEVICE]` — the last step, started on the workstation:
-   the PiKVM (the KVM of the device) is driven over its API from here, the
-   TUI is started on a free virtual terminal of the device over ssh, the
-   keys go over the HID of the PiKVM and the frames of its streamer are
-   compared block by block with `tests/jpeg_dc.py` (`tests/kvm_ws.py` keeps
-   a WebSocket session open: the streamer captures only for a connected
-   client). The login of the PiKVM Web UI comes from `PIKVM_USER` and
-   `PIKVM_PASS` or, without them, from `/etc/ansible-gitops/vars.yml` of the
-   PiKVM host over ssh (`pikvm_admin_user`, `pikvm_admin_password`); the
-   default addresses are `PIKVM_URL=https://kvm-01` and
-   `DEVICE=device-01`, the ssh key of the stand is `SSH_OPTS`.
+3. `tests/kvm_e2e.sh DEVICE` — the last step, started on the workstation:
+   the PiKVM (the KVM of the device, `PIKVM_URL`) is driven over its API
+   from here, the TUI is started on a free virtual terminal of the device
+   over ssh, the keys go over the HID of the PiKVM and the frames of its
+   streamer are compared block by block with `tests/jpeg_dc.py`
+   (`tests/kvm_ws.py` keeps a WebSocket session open: the streamer captures
+   only for a connected client). The login of the PiKVM Web UI comes from
+   `PIKVM_USER` and `PIKVM_PASS` or, without them, from
+   `/etc/ansible-gitops/vars.yml` of the PiKVM host over ssh
+   (`pikvm_admin_user`, `pikvm_admin_password`).

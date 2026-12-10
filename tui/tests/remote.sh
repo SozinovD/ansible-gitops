@@ -3,17 +3,19 @@
 # files, no ignored ones) replaces the copy in ~/gitops-tui there and the
 # command runs inside it. Nothing is installed, nothing is written outside
 # that directory and the temp dirs the tests create.
-# usage: tests/remote.sh [HOST]                  sync and run smoke + load mode
-#        tests/remote.sh [HOST] COMMAND...       sync and run
-#        tests/remote.sh [HOST] --bg COMMAND...  sync, run in the background (log: ~/gitops-tui.log)
-#        tests/remote.sh [HOST] --log [N]        last N lines of the log (default 40) and the status
-#        tests/remote.sh [HOST] --sh COMMAND...  run in the existing copy, no sync
-#        tests/remote.sh [HOST] --sync          only copy the working tree
-# The last step, tests/kvm_e2e.sh, is started on the workstation, not from here.
+# usage: tests/remote.sh HOST                  sync and run smoke + load mode
+#        tests/remote.sh HOST COMMAND...       sync and run
+#        tests/remote.sh HOST --bg COMMAND...  sync, run in the background (log: ~/gitops-tui.log)
+#        tests/remote.sh HOST --log [N]        last N lines of the log (default 40) and the status
+#        tests/remote.sh HOST --sh COMMAND...  run in the existing copy, no sync
+#        tests/remote.sh HOST --sync          only copy the working tree
+# HOST is an ssh destination; its user and key come from ~/.ssh/config or
+# from GITOPS_SSH_OPTS (options of ssh). The last step, tests/kvm_e2e.sh, is
+# started on the workstation, not from here.
 set -euo pipefail
 
-SSH=(ssh -o BatchMode=yes -o ConnectTimeout=15 -o IdentitiesOnly=yes -i "$HOME/.ssh/id_ed25519_test")
-HOST="${1:-device-01}"
+SSH=(ssh -o BatchMode=yes -o ConnectTimeout=15 ${GITOPS_SSH_OPTS:-})
+HOST="${1:?usage: tests/remote.sh HOST [--bg|--log|--sh|--sync] COMMAND...}"
 MODE="${2:-}"
 case "$MODE" in
   --sync)

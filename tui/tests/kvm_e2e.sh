@@ -5,26 +5,28 @@
 # its streamer and are compared block by block (tests/jpeg_dc.py, no image
 # libraries needed). The TUI itself is started on a free virtual terminal of
 # that device over ssh and runs there against a temporary root.
-# usage: tests/kvm_e2e.sh [DEVICE]       the tree is synced to ~/gitops-tui on the device first
-# env: PIKVM_URL (https://kvm-01), PIKVM_USER, PIKVM_PASS — the login of the PiKVM Web UI,
-#      read from /etc/ansible-gitops/vars.yml of the PiKVM host over ssh when not set;
-#      SSH_OPTS — options of ssh to both boards (the key of the stand by default);
+# usage: tests/kvm_e2e.sh DEVICE       the tree is synced to ~/gitops-tui on the device first
+# env: PIKVM_URL — the Web UI of the PiKVM, e.g. https://kvm-01 (required);
+#      PIKVM_USER, PIKVM_PASS — its login, read from /etc/ansible-gitops/vars.yml of the
+#      PiKVM host over ssh when not set;
+#      SSH_OPTS — options of ssh to both hosts (their users and keys otherwise
+#      come from ~/.ssh/config);
 #      KVM_OUT — directory for the frames (default ~/gitops-tui-kvm/<time>).
 set -euo pipefail
 
 cd "$(dirname "$BASH_SOURCE[0]}")/.."
-DEVICE="${1:-device-01}"
-PIKVM_URL="${PIKVM_URL:-https://kvm-01}"
+DEVICE="${1:?usage: tests/kvm_e2e.sh DEVICE}"
+PIKVM_URL="${PIKVM_URL:?set PIKVM_URL, the Web UI of the PiKVM}"
 PIKVM_HOST="${PIKVM_URL#*://}"; PIKVM_HOST="${PIKVM_HOST%%/*}"
-SSH_OPTS="${SSH_OPTS:--o IdentitiesOnly=yes -i $HOME/.ssh/id_ed25519_test}"
+SSH_OPTS="${SSH_OPTS:-}"
 OUT="${KVM_OUT:-$HOME/gitops-tui-kvm/$(date +%Y%m%d-%H%M%S)}"
 fails=0
 
 ok() { echo "ok    $1"; }
 bad() { echo "FAIL  $1"; fails=$(( fails + 1)); }
 
-# host COMMAND: runs COMMAND on a board of the stand as t3code
-host() { ssh -o BatchMode=yes -o ConnectTimeout=15 $SSH_OPTS "t3code@$1" "${@:2}"; }
+# host DESTINATION COMMAND...: runs COMMAND on a host over ssh
+host() { ssh -o BatchMode=yes -o ConnectTimeout=15 $SSH_OPTS "$1" "${@:2}"; }
 
 if [[ -z "${PIKVM_USER:-}" || -z "${PIKVM_PASS:-}" ]]; then
   creds="$(host "$PIKVM_HOST" "sudo -n grep -E '^pikvm_admin_(user|password):' /etc/ansible-gitops/vars.yml" 2>/dev/null || true)"
@@ -40,6 +42,7 @@ api() { curl -sk --max-time 30 -u "$PIKVM_USER:$PIKVM_PASS" "$@"; }
 code="$(api -o /dev/null -w '%{http_code}' "$PIKVM_URL/api/info" || true)"
 [[ "$code" == 200 ]] || { echo "kvm: the PiKVM API at $PIKVM_URL answered HTTP $code to the login"; exit 2; }
 ok "login of the PiKVM API"
+export GITOPS_SSH_OPTS="${GITOPS_SSH_OPTS:-$SSH_OPTS}"
 bash tests/remote.sh "$DEVICE" --sync >/dev/null
 
 # the streamer captures only for a connected client: a WebSocket session stays open

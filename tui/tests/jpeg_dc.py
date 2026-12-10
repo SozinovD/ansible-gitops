@@ -5,6 +5,8 @@ usage: jpeg_dc.py A.jpg B.jpg
 Decodes the DC coefficient of every 8x8 block of the luma component (Huffman
 only, no IDCT): a downscaled brightness map. Prints the mean brightness
 difference (0..255) and the share of blocks changed by more than 12/255.
+The AC coefficients are skipped up to the end of the block: its EOB symbol,
+or the 64th coefficient, since a block where nothing is zero has no EOB.
 """
 import sys
 
@@ -118,10 +120,12 @@ class JPEG:
                     for block in range(comp[1] * comp[2]):
                         cat = bits.symbol(dct)
                         pred[index] += self.extend(bits.read(cat), cat)
-                        while True:
+                        left = 63
+                        while left > 0:
                             rs = bits.symbol(act)
                             if rs == 0:
                                 break
+                            left -= 1 + (rs >> 4)
                             bits.read(rs & 15)
                         if index == 0:
                             grid[my * comp[2] + block // comp[1]][mx * comp[1] + block % comp[1]] = pred[index]

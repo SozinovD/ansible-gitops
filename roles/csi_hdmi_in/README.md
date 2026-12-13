@@ -44,7 +44,9 @@ the full story:
   to `extraargs=` (merged into an existing `initcall_blacklist=` entry).
 - Builds the patched upstream `tc358743` module against the running
   kernel's headers and installs it over the distro module (the original is
-  kept as `tc358743.ko.orig`); rebuilt automatically after a kernel update.
+  kept as `tc358743.ko.orig`); rebuilt automatically after a kernel update
+  and whenever the installed module no longer matches the stamp checksum
+  (e.g. the kernel package was reinstalled over it).
   `tc358743` is loaded at boot via `/etc/modules-load.d/hdmi-in.conf`.
 - Generates the sink EDID with `make_edid.py` (`csi_hdmi_in_edid_vics`:
   1080p30 preferred, VIC 34 and 4, RGB only, Rec.709/sRGB chromaticity)

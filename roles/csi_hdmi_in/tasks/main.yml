@@ -39,6 +39,7 @@
     - name: Check for the distro tc358743 module
       ansible.builtin.stat:
         path: "{{ csi_hdmi_in_module_path }}"
+        get_checksum: true
       register: csi_hdmi_in_distro_module
 
     - name: Refuse to continue without the distro module
@@ -288,10 +289,13 @@
     - name: Check the built module stamp
       ansible.builtin.stat:
         path: "{{ csi_hdmi_in_install_dir }}/.module-built-{{ ansible_kernel }}"
+        get_checksum: true
       register: csi_hdmi_in_module_stamp
 
     - name: Build the patched module
-      when: not csi_hdmi_in_module_stamp.stat.exists
+      when: >-
+        not csi_hdmi_in_module_stamp.stat.exists
+        or csi_hdmi_in_distro_module.stat.checksum | default('') != csi_hdmi_in_module_stamp.stat.checksum | default('')
       block:
         - name: Deploy the patched module sources
           ansible.builtin.copy:
@@ -306,13 +310,9 @@
             cmd: sh {{ csi_hdmi_in_install_dir }}/tc358743-patched/build.sh
             chdir: "{{ csi_hdmi_in_install_dir }}/tc358743-patched"
 
-        - name: Record the built module
-          ansible.builtin.file:
-            path: "{{ csi_hdmi_in_install_dir }}/.module-built-{{ ansible_kernel }}"
-            state: touch
-            owner: root
-            group: root
-            mode: "0644"
+        - name: Record the built module checksum
+          ansible.builtin.shell:
+            cmd: "sha256sum '{{ csi_hdmi_in_module_path }}' | awk '{print $1}' > '{{ csi_hdmi_in_install_dir }}/.module-built-{{ ansible_kernel }}'"
 
     - name: Load the upstream module at boot
       ansible.builtin.copy:

@@ -1,0 +1,32 @@
+[Unit]
+Description=MPP H.264 bridge (ustreamer raw sink -> Rockchip VPU -> h264 sink)
+After=kvmd.service
+OnFailure=mpp-bridge-off.service
+
+[Service]
+Type=simple
+User={{ mpp_bridge_user }}
+Group={{ mpp_bridge_run_group }}
+UMask=0027
+ExecStart={{ mpp_bridge_install_dir }}/bin/mpp-bridge bridge \
+    --raw-sink={{ mpp_bridge_raw_sink_obj }} \
+    --h264-sink={{ mpp_bridge_h264_sink_obj }} \
+    --h264-sink-mode=0660 \
+    --convert={{ mpp_bridge_convert }} \
+    --bps={{ mpp_bridge_bitrate * 1000 }} \
+    --gop={{ mpp_bridge_gop }} \
+    --profile=66 \
+    --level=40 \
+    --rc=cbr \
+    --qp-min={{ mpp_bridge_qp_min }} \
+    --qp-max={{ mpp_bridge_qp_max }}
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=false
+
+[Install]
+WantedBy=multi-user.target

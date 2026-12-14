@@ -1,0 +1,15 @@
+---
+galaxy_info:
+  author: SozinovD
+  description: MPP H.264 bridge for PiKVM from the release artifact of pikvm-mpp-bridge, on Rockchip boards with /dev/mpp_service
+  license: MIT
+  min_ansible_version: "2.14"
+  platforms:
+    - name: Debian
+      versions:
+        - trixie
+    - name: Ubuntu
+      versions:
+        - noble
+
+dependencies: []

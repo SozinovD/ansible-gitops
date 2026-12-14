@@ -40,6 +40,11 @@ first, the host file appends its own, `/etc/ansible-gitops/roles.yml`
 appends last, duplicates are skipped. `remove_roles` is read from the host
 file and from `roles.yml`.
 
+`host_vars/host-02.yml` shows a PiKVM board with the Rockchip hardware H.264
+encoder: `pikvm` for PiKVM with `pikvm_h264_enabled: true`, then `mpp_bridge`
+for the encoder and the download location of its release artifact (the role
+default is a placeholder, the device must be able to reach the real one).
+
 A `requirements.yml` in the root declares external roles (Ansible Galaxy or
 git) used by this configuration; it is installed like the other
 requirements files.

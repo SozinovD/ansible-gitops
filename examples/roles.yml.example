@@ -5,6 +5,7 @@
 
 extra_roles:
   - wifi_hotspot
+  # - mpp_bridge                     # only on boards with /dev/mpp_service, after pikvm
 
 # Roles listed under remove_roles are removed on the next ansible-pull run:
 # local.yml executes the role's tasks/remove.yml (containers stop, the compose
@@ -43,6 +44,12 @@ extra_roles:
 # variable in the host configuration repository:
 # wifi_hotspot_interface: mlan0
 # wifi_hotspot_ap_ssid: my-hotspot
+
+# mpp_bridge: the real download location of the release artifact (the role
+# default is a placeholder), the device must be able to reach it; the role
+# belongs in extra_roles after pikvm, on boards with /dev/mpp_service only
+# pikvm_h264_enabled: true
+# mpp_bridge_url: "https://git.example.com/me/pikvm-mpp-bridge/releases/download/v1.0.0/mpp-bridge-1.0.0-linux-aarch64.tar.gz"
 
 # Roles from Ansible Galaxy or git repositories are declared the same way in
 # /etc/ansible-gitops/requirements.yml (see examples/requirements.yml.example)

@@ -1,0 +1,85 @@
+---
+- name: Stop the MPP bridge units
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+  loop:
+    - mpp-bridge.service
+    - mpp-bridge-off.service
+  failed_when: false
+
+- name: Remove the MPP bridge units
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ item }}"
+    state: absent
+  loop:
+    - mpp-bridge.service
+    - mpp-bridge-off.service
+
+- name: Remove the H.264 override
+  ansible.builtin.file:
+    path: "{{ mpp_bridge_override_file }}"
+    state: absent
+  register: mpp_bridge_override_removed
+
+- name: Apply the kvmd config without the H.264 override
+  ansible.builtin.shell: systemctl is-active --quiet kvmd.service && systemctl restart kvmd.service
+  when: mpp_bridge_override_removed is changed
+  changed_when: false
+  failed_when: false
+
+- name: Remove the H.264 sink object
+  ansible.builtin.file:
+    path: "/dev/shm/{{ mpp_bridge_h264_sink_obj }}"
+    state: absent
+
+- name: Remove the udev rules
+  ansible.builtin.file:
+    path: /etc/udev/rules.d/99-mpp-bridge.rules
+    state: absent
+  register: mpp_bridge_rules_removed
+
+- name: Reload the udev rules
+  ansible.builtin.shell: >-
+    udevadm control --reload-rules && udevadm trigger --subsystem-match=dma_heap
+    && udevadm trigger --sysname-match={{ mpp_bridge_device | basename }}
+    && udevadm trigger --sysname-match={{ mpp_bridge_rga_device | basename }}
+  when: mpp_bridge_rules_removed is changed
+  changed_when: false
+  failed_when: false
+
+- name: Reload the systemd manager
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Remove the MPP bridge files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ mpp_bridge_lib_dir }}"
+    - "{{ mpp_bridge_cache_dir }}"
+
+- name: Find the installed releases
+  ansible.builtin.find:
+    paths: "{{ mpp_bridge_install_dir | dirname }}"
+    pattern: "mpp-bridge-*-linux-aarch64"
+    file_type: directory
+  register: mpp_bridge_releases
+
+- name: Remove the installed releases
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ [mpp_bridge_install_dir] + (mpp_bridge_releases.files | map(attribute='path') | list) }}"
+
+- name: Remove the MPP bridge user
+  ansible.builtin.user:
+    name: "{{ mpp_bridge_user }}"
+    state: absent
+
+- name: Remove the MPP bridge group
+  ansible.builtin.group:
+    name: "{{ mpp_bridge_user }}"
+    state: absent

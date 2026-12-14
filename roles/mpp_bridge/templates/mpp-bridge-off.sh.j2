@@ -1,0 +1,21 @@
+#!/bin/sh
+# Started by systemd whenever mpp-bridge.service fails. One crash is handled by the Restart=
+# of the unit and ignored here; while the bridge keeps restarting, Direct H.264 is switched
+# off in the Web UI (the kvmd override goes, kvmd restarts with MJPEG only) and the unit is
+# stopped until the next ansible-pull run tests the encoder again.
+set -eu
+
+unit=mpp-bridge.service
+override={{ mpp_bridge_override_file }}
+
+before=$(systemctl show "$unit" --property=NRestarts --value)
+sleep {{ mpp_bridge_failure_wait }}
+after=$(systemctl show "$unit" --property=NRestarts --value)
+[ "$((after - before))" -ge {{ mpp_bridge_failure_restarts }} ] || exit 0
+
+systemctl stop "$unit"
+if [ -e "$override" ]; then
+	rm -f "$override"
+	systemctl restart kvmd.service
+fi
+echo "mpp-bridge restarted $((after - before)) times in {{ mpp_bridge_failure_wait }} s: stopped, Direct H.264 is off until the next ansible-pull run"

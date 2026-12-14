@@ -107,12 +107,17 @@ order is the host configuration's decision.
 ## Validated
 
 Radxa Zero 3 (RK3566, Armbian 26.11.7, vendor kernel 6.1) with release
-v1.0.0: install from the artifact, `mpp-bridge --version`, encoder test,
-Direct H.264 through nginx decoded to a PNG, MJPEG snapshot and HID
-unaffected. With an H.264 viewer connected the bridge takes about 14 % of one
-core (RGA conversion), kvmd-media about 10 %, ustreamer about 9 %, against
-about 135 % for the MJPEG path. The artifact is built on Debian trixie
-(glibc 2.41): older distributions cannot load it.
+v1.0.0, built in CI and downloaded anonymously from the forge: checksum,
+`mpp-bridge --version`, `enc --convert=rga` and `--convert=auto` convert on
+the 2D engine (RGA2-Enhance) with no error or software frame, a 20 s live
+run against the real ustreamer raw sink delivered 597 frames at 30.1 fps
+(Constrained Baseline, level 4.0, 1920x1080, encoder latency p50 12.8 ms,
+key frame request answered in 43 ms on average), decoded without errors.
+The device resolved the forge only through an `/etc/hosts` entry: its DNS
+server does not know the name.
+
+The artifact needs glibc 2.38 symbols and libstdc++ (the bundled librga):
+Debian trixie / Ubuntu 24.04 or newer, older distributions cannot load it.
 
 ## Dependencies
 

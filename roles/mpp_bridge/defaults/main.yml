@@ -1,7 +1,7 @@
 ---
 mpp_bridge_version: "1.0.0"
 mpp_bridge_url: "https://git.example.com/me/pikvm-mpp-bridge/releases/download/v{{ mpp_bridge_version }}/mpp-bridge-{{ mpp_bridge_version }}-linux-aarch64.tar.gz"
-mpp_bridge_checksum: "sha256:TBD"
+mpp_bridge_checksum: "sha256:e8f2d1e00153edda6c18171f00a0eb79435e1909ce377b8624281030241507b9"
 mpp_bridge_install_dir: /opt/mpp-bridge
 mpp_bridge_cache_dir: /var/cache/mpp-bridge
 mpp_bridge_lib_dir: /usr/local/lib/mpp-bridge

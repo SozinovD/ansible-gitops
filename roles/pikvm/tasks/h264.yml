@@ -80,7 +80,8 @@
       when:
         - pikvm_h264_rga_enabled | bool
         - pikvm_h264_convert == 'auto'
-        - pikvm_h264_test is skipped | ternary(false, 'Rockchip 2D engine' not in (pikvm_h264_test.stdout ~ pikvm_h264_test.stderr))
+        - pikvm_h264_test is not skipped
+        - "'Rockchip 2D engine' not in (pikvm_h264_test.stdout ~ pikvm_h264_test.stderr)"
 
     - name: Start the H.264 bridge
       ansible.builtin.systemd_service:

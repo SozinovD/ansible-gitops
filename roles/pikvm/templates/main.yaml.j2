@@ -11,7 +11,7 @@ kvmd:
 
     streamer:
         quality: {{ pikvm_streamer_quality }}
-{% if pikvm_h264_ready | default(false) %}
+{% if pikvm_h264_enabled | bool %}
         h264_bitrate:
             default: {{ pikvm_h264_bitrate }}
         h264_gop:
@@ -36,12 +36,12 @@ kvmd:
             - "--no-log-colors"
             - "--jpeg-sink=kvmd::ustreamer::jpeg"
             - "--jpeg-sink-mode=0660"
-{% if pikvm_h264_ready | default(false) %}
-            - "--raw-sink={{ pikvm_h264_raw_sink_obj }}"
+{% if pikvm_h264_enabled | bool %}
+            - "--raw-sink={{ pikvm_raw_sink_obj }}"
             - "--raw-sink-rm"
 {% endif %}
 
-{% if pikvm_h264_ready | default(false) %}
+{% if pikvm_h264_enabled | bool %}
 media:
     memsink:
         h264:

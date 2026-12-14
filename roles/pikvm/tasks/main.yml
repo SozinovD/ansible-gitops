@@ -35,21 +35,6 @@
     path: /etc/systemd/system/kvmd.service
   register: pikvm_kvmd_unit_before
 
-- name: Check for the Rockchip MPP encoder
-  ansible.builtin.stat:
-    path: "{{ pikvm_h264_mpp_device }}"
-  register: pikvm_h264_device
-
-- name: Check for the Rockchip 2D engine
-  ansible.builtin.stat:
-    path: "{{ pikvm_h264_rga_device }}"
-  register: pikvm_h264_rga
-
-- name: Detect the boards with the hardware H.264 encoder
-  ansible.builtin.set_fact:
-    pikvm_h264_supported: "{{ pikvm_h264_device.stat.exists and pikvm_h264_device.stat.ischr }}"
-    pikvm_h264_rga_enabled: "{{ pikvm_h264_convert != 'neon' and pikvm_h264_rga.stat.exists and pikvm_h264_rga.stat.ischr }}"
-
 - name: Install PiKVM packages
   ansible.builtin.package:
     name: "{{ pikvm_packages }}"
@@ -61,7 +46,7 @@
   ansible.builtin.group:
     name: "{{ item }}"
     system: true
-  loop: "{{ [pikvm_user, 'kvmd-selfauth', pikvm_nginx_user, pikvm_pst_user] + ([pikvm_media_user] if pikvm_h264_supported | bool else []) }}"
+  loop: "{{ [pikvm_user, 'kvmd-selfauth', pikvm_nginx_user, pikvm_pst_user] + ([pikvm_media_user] if pikvm_h264_enabled | bool else []) }}"
 
 - name: Create kvmd users
   ansible.builtin.user:
@@ -78,14 +63,14 @@
       groups: "{{ pikvm_user_groups | join(',') }}"
     - name: "{{ pikvm_nginx_user }}"
       group: "{{ pikvm_nginx_user }}"
-      groups: "{{ ([pikvm_user] + ([pikvm_media_user] if pikvm_h264_supported | bool else [])) | join(',') }}"
+      groups: "{{ ([pikvm_user] + ([pikvm_media_user] if pikvm_h264_enabled | bool else [])) | join(',') }}"
     - name: "{{ pikvm_pst_user }}"
       group: "{{ pikvm_pst_user }}"
       groups: "{{ pikvm_user }}"
     - name: "{{ pikvm_media_user }}"
       group: "{{ pikvm_media_user }}"
       groups: "{{ pikvm_user }}"
-      when: pikvm_h264_supported | bool
+      when: pikvm_h264_enabled | bool
   loop_control:
     label: "{{ item.name }}"
   notify: Restart kvmd-nginx
@@ -227,10 +212,7 @@
   register: pikvm_udev_rules
 
 - name: Reload udev rules
-  ansible.builtin.shell: >-
-    udevadm control --reload-rules && udevadm trigger --subsystem-match=video4linux --subsystem-match=media --subsystem-match=dma_heap
-    && udevadm trigger --sysname-match={{ pikvm_h264_mpp_device | basename }}
-    {{ '&& udevadm trigger --sysname-match=' ~ (pikvm_h264_rga_device | basename) if pikvm_h264_rga_enabled | default(false) else '' }}
+  ansible.builtin.shell: udevadm control --reload-rules && udevadm trigger --subsystem-match=video4linux --subsystem-match=media
   when: pikvm_udev_rules is changed
   changed_when: false
 
@@ -253,10 +235,6 @@
 
 - name: Install ustreamer
   ansible.builtin.include_tasks: ustreamer.yml
-
-- name: Install the H.264 encoder
-  ansible.builtin.include_tasks: h264.yml
-  when: pikvm_h264_supported | bool
 
 - name: Install kvmd
   ansible.builtin.include_tasks: kvmd.yml
@@ -292,16 +270,23 @@
     - name: kvmd-nginx.service
       state: started
 
-- name: Apply the pending kvmd changes before checking it
-  ansible.builtin.meta: flush_handlers
-
-- name: Apply the kvmd config to the H.264 media proxy
+- name: Start the H.264 media proxy
   ansible.builtin.systemd_service:
     name: kvmd-media.service
-    state: restarted
-  when:
-    - pikvm_h264_ready | default(false)
-    - pikvm_kvmd_platform_config is changed or (pikvm_h264_units | default({})) is changed
+    enabled: true
+    state: "{{ 'restarted' if pikvm_kvmd_platform_config is changed else 'started' }}"
+  when: pikvm_h264_enabled | bool
+
+- name: Stop the H.264 media proxy when it is disabled
+  ansible.builtin.systemd_service:
+    name: kvmd-media.service
+    state: stopped
+    enabled: false
+  when: not pikvm_h264_enabled | bool
+  failed_when: false
+
+- name: Apply the pending kvmd changes before checking it
+  ansible.builtin.meta: flush_handlers
 
 - name: Verify that kvmd stays running
   ansible.builtin.shell: |
@@ -322,5 +307,5 @@
     systemctl is-active --quiet kvmd-media && test -S "{{ pikvm_media_socket }}"
   changed_when: false
   when:
-    - pikvm_h264_ready | default(false)
+    - pikvm_h264_enabled | bool
     - not ansible_check_mode

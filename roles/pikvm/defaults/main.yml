@@ -23,28 +23,10 @@ pikvm_streamer_workers: 3
 pikvm_streamer_quality: 80
 pikvm_streamer_desired_fps: 30
 pikvm_streamer_drop_same_frames: 30
-pikvm_h264_mpp_device: /dev/mpp_service
-pikvm_h264_mpp_repo: https://github.com/rockchip-linux/mpp
-pikvm_h264_mpp_commit: "9b56348cc61393c84662e6d6dd78feae67773a36"
-pikvm_h264_rga_device: /dev/rga
-pikvm_h264_rga_repo: https://github.com/airockchip/librga
-pikvm_h264_rga_commit: "2b32edcb97b601b25683e2941d888c8515da6d55"
-pikvm_h264_rga_lib_checksum: "sha256:e150bda757fb5e8a649c429ec7cabaf851aa2a3be554ed494d5519e8790d943b"
-pikvm_h264_mpp_prefix: /usr/local/lib/pikvm-mpp
-pikvm_h264_build_script: "{{ pikvm_src_dir }}/build-mpp.sh"
-pikvm_h264_bridge_src: "{{ pikvm_src_dir }}/mpp-bridge"
-pikvm_h264_bridge_bin: /usr/local/bin/mpp-bridge
-pikvm_h264_build_jobs: 2
-pikvm_h264_packages:
-  - cmake
-  - git
-  - libdrm-dev
-pikvm_h264_bitrate: 8000
+pikvm_h264_enabled: false
+pikvm_h264_bitrate: 0
 pikvm_h264_gop: 30
-pikvm_h264_convert: auto
-pikvm_h264_qp_min: 12
-pikvm_h264_qp_max: 51
-pikvm_h264_raw_sink_obj: kvmd::ustreamer::raw
+pikvm_raw_sink_obj: kvmd::ustreamer::raw
 pikvm_h264_sink_obj: kvmd::ustreamer::h264
 pikvm_media_user: kvmd-media
 pikvm_media_socket: /run/kvmd/media.sock

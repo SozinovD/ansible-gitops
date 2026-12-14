@@ -286,6 +286,14 @@
 - name: Apply the pending kvmd changes before checking it
   ansible.builtin.meta: flush_handlers
 
+- name: Apply the kvmd config to the H.264 media proxy
+  ansible.builtin.systemd_service:
+    name: kvmd-media.service
+    state: restarted
+  when:
+    - pikvm_h264_ready | default(false)
+    - pikvm_kvmd_platform_config is changed or (pikvm_h264_units | default({})) is changed
+
 - name: Verify that kvmd stays running
   ansible.builtin.shell: |
     pid=$(systemctl show kvmd --property=MainPID --value)
@@ -297,4 +305,13 @@
   changed_when: false
   when:
     - pikvm_otg_udc.files | length > 0
+    - not ansible_check_mode
+
+- name: Verify that kvmd-media keeps running
+  ansible.builtin.shell: |
+    sleep 3
+    systemctl is-active --quiet kvmd-media && test -S "{{ pikvm_media_socket }}"
+  changed_when: false
+  when:
+    - pikvm_h264_ready | default(false)
     - not ansible_check_mode

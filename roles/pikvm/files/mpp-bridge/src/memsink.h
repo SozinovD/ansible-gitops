@@ -60,7 +60,7 @@ typedef struct {
 ldf ms_now(void);
 uint64_t ms_now_id(void);
 
-ms_sink_s *ms_open(const char *name, const char *obj, bool server, mode_t mode, bool rm, uint32_t client_ttl);
+ms_sink_s *ms_open(const char *name, const char *obj, bool server, mode_t mode, bool rm, uint32_t client_ttl, bool quiet);
 void ms_close(ms_sink_s *sink);
 
 // Server side: true when a client is alive or the sink must be (re)initialised

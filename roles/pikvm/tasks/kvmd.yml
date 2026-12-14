@@ -162,6 +162,7 @@
     owner: root
     group: root
     mode: "0644"
+  register: pikvm_kvmd_platform_config
   notify:
     - Restart kvmd-otg
     - Restart kvmd

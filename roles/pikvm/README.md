@@ -114,7 +114,7 @@ next to MJPEG; on boards without that node nothing of the following is
 installed and the role behaves exactly as before.
 
 - `mpp-bridge` (sources vendored in `files/mpp-bridge/`, byte-identical to
-  the `pikvm-mpp-bridge` repository at commit `d3cc8a5`, GPL-3.0-or-later)
+  the `pikvm-mpp-bridge` repository at commit `6c1bcda`, GPL-3.0-or-later)
   reads the raw UYVY frames ustreamer publishes with
   `--raw-sink=kvmd::ustreamer::raw`, converts them to NV12 and encodes
   H.264 (Constrained Baseline, level 4.0, CBR, SPS/PPS on every IDR) into

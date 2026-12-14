@@ -74,7 +74,7 @@ static uint8_t *data_of(ms_shared_s *mem) {
 	return (uint8_t *)(mem) + sizeof(ms_shared_s);
 }
 
-ms_sink_s *ms_open(const char *name, const char *obj, bool server, mode_t mode, bool rm, uint32_t client_ttl) {
+ms_sink_s *ms_open(const char *name, const char *obj, bool server, mode_t mode, bool rm, uint32_t client_ttl, bool quiet) {
 	(void)rm;
 	ms_sink_s *sink = calloc(1, sizeof(*sink));
 	sink->name = name;
@@ -92,7 +92,9 @@ ms_sink_s *ms_open(const char *name, const char *obj, bool server, mode_t mode, 
 	sink->fd = shm_open(obj, (server ? O_RDWR | O_CREAT : O_RDWR), mode);
 	umask(mask);
 	if (sink->fd == -1) {
-		perror("shm_open");
+		if (!quiet) {
+			perror("shm_open");
+		}
 		goto error;
 	}
 	if (server && ftruncate(sink->fd, sizeof(ms_shared_s) + sink->data_size) < 0) {
@@ -105,10 +107,19 @@ ms_sink_s *ms_open(const char *name, const char *obj, bool server, mode_t mode, 
 		sink->mem = NULL;
 		goto error;
 	}
+	if (server && (sink->mem->magic != MS_MAGIC || sink->mem->version != MS_VERSION)) {
+		// A new object is zeroed until the first frame is published: without the magic every
+		// liveness check would take the empty sink for one with clients (the lab chain always
+		// had a reader from the start, so this was never seen there)
+		sink->mem->magic = MS_MAGIC;
+		sink->mem->version = MS_VERSION;
+	}
 	return sink;
 
 error:
-	fprintf(stderr, "%s-sink: can't open shared memory %s\n", name, obj);
+	if (!quiet) {
+		fprintf(stderr, "%s-sink: can't open shared memory %s\n", name, obj);
+	}
 	if (sink->fd >= 0) {
 		close(sink->fd);
 	}

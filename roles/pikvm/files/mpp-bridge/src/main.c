@@ -695,7 +695,7 @@ static int run_pub(const opts_s *o) {
 		fprintf(stderr, "pub renders the test pattern, use --source pattern --input-format uyvy\n");
 		return 1;
 	}
-	ms_sink_s *sink = ms_open("RAW", o->raw_sink, true, o->raw_sink_mode, true, o->client_ttl);
+	ms_sink_s *sink = ms_open("RAW", o->raw_sink, true, o->raw_sink_mode, true, o->client_ttl, false);
 	if (!sink) {
 		return 1;
 	}
@@ -754,11 +754,12 @@ static int run_bridge(const opts_s *o) {
 	// when it stops, so it is (re)opened on demand inside the loop.
 	ms_sink_s *raw = NULL;
 	ino_t raw_ino = 0;
+	bool raw_wait_reported = false;
 	double ino_checked = 0;
 	char raw_path[512];
 	snprintf(raw_path, sizeof(raw_path), "/dev/shm/%s", o->raw_sink);
 
-	ms_sink_s *out = ms_open("H264", o->h264_sink, true, o->h264_sink_mode, true, o->client_ttl);
+	ms_sink_s *out = ms_open("H264", o->h264_sink, true, o->h264_sink_mode, true, o->client_ttl, false);
 	if (!out) {
 		return 1;
 	}
@@ -811,12 +812,18 @@ static int run_bridge(const opts_s *o) {
 		}
 
 		if (raw == NULL) {
-			raw = ms_open("RAW", o->raw_sink, false, 0, false, 0);
+			raw = ms_open("RAW", o->raw_sink, false, 0, false, 0, true);
 			if (!raw) {
-				// ustreamer is not running (yet); its sink appears with the streamer
+				// ustreamer is not running (yet); its sink appears with the streamer.
+				// Reported once, not on every poll
+				if (!raw_wait_reported) {
+					fprintf(stderr, "%.1fs: waiting for the raw sink %s\n", wall_s() - t_start, o->raw_sink);
+					raw_wait_reported = true;
+				}
 				usleep(200000);
 				continue;
 			}
+			raw_wait_reported = false;
 			struct stat st_raw;
 			fstat(raw->fd, &st_raw);
 			raw_ino = st_raw.st_ino;

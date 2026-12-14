@@ -40,6 +40,7 @@
       ansible.builtin.stat:
         path: "{{ csi_hdmi_in_module_path }}"
         get_checksum: true
+        checksum_algorithm: sha256
       register: csi_hdmi_in_distro_module
 
     - name: Refuse to continue without the distro module

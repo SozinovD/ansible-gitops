@@ -182,7 +182,7 @@ in `bridge` mode rather than break the stream, in `enc` mode it fails).
 | `mpp-bridge enc`: conversion, share of one core | 25.5 % | 4.4 % |
 | `rga-check`: conversion of one frame | 7.7 ms CPU | 4.5 ms wall, 0.3 ms CPU |
 | `rga-check`: cache clean of the frame source before a job | - | 0.22 ms (0.35 ms for the 6.9 MB buffer of the bridge) |
-| lab chain pub -> bridge -> client: bridge process, share of one core | 28-38 % (phase 1) | SOAK_CPU % |
+| lab chain pub -> bridge -> client: bridge process, share of one core | 28-38 % (phase 1) | 17.1 % |
 | output against the CPU path, 180 pattern frames | reference | luma byte-identical, chroma = even rows |
 
 How it works:
@@ -214,10 +214,18 @@ How it works:
 Evidence (`bench/rga-*.txt`, `bench/rga-soak-*.log`): `rga-check` compared both
 paths byte by byte on 180 pattern frames with source and destination buffers
 in a DMA heap filled with garbage before every frame: zero luma mismatches,
-zero corrupt frames. A SOAK_SECONDS s realtime soak of the lab chain with
-`--convert=rga`: SOAK_FRAMES frames at SOAK_FPS fps, no error, no software
-frame, no RGA error, and the recorded stream decodes with SOAK_DECODE.
-PSNR_LINES
+zero corrupt frames. A 600 s realtime soak of the lab chain with
+`--convert=rga`: 18 063 frames at 29.9 fps, no error, no software
+frame, no RGA error, and the recorded stream decodes without an error (17 998 frames, ffmpeg exit 0).
+Both paths were also compared after encoding (45 pattern frames, fixed QP 8,
+decoded again, `ffmpeg psnr`, y / u / v):
+
+    rga vs neon: PSNR y:62.3 u:39.9 v:41.2 average:45.2
+    rga vs libswscale reference: PSNR y:60.2 u:41.2 v:39.9 average:45.2
+    neon vs libswscale reference: PSNR y:60.6 u:51.6 v:51.6 average:55.4
+
+Luma is the same for both; the chroma distance comes from the even rows the
+engine keeps where the CPU and libswscale average both rows.
 
 ## How kvmd streams H.264 and what the bridge implements
 

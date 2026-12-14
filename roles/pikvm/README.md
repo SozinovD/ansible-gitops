@@ -114,7 +114,7 @@ next to MJPEG; on boards without that node nothing of the following is
 installed and the role behaves exactly as before.
 
 - `mpp-bridge` (sources vendored in `files/mpp-bridge/`, byte-identical to
-  the `pikvm-mpp-bridge` repository at commit `RGACOMMIT`, GPL-3.0-or-later)
+  the `pikvm-mpp-bridge` repository at commit `3a86957`, GPL-3.0-or-later)
   reads the raw UYVY frames ustreamer publishes with
   `--raw-sink=kvmd::ustreamer::raw`, converts them to NV12 and encodes
   H.264 (Constrained Baseline, level 4.0, CBR, SPS/PPS on every IDR) into
@@ -282,20 +282,21 @@ installed and the role behaves exactly as before.
   takes `pikvm_h264_bitrate` and `pikvm_h264_gop` from its unit. kvmd-media
   advertises `avc1.42E01F` (level 3.1) while the stream is level 4.0, the
   same combination upstream PiKVM ships with its 1080p ustreamer stream.
+
+  While a viewer is connected the bridge takes 28-31 % of one core on a
+  static 1080p console with the conversion on the CPU (measured on the
+  live board), about 17 % with the 2D engine (lab chain of phase 3),
+  about 38 % with the moving test pattern of phase 1, against about
+  135 % for the MJPEG path; the encoder
+  needs about 1.3x the bitrate of libx264 for the same quality, hence
+  8 Mbit/s for crisp console text. The QP range 12..51 lets the rate
+  control hold the target on noisy content too (with 35 the encoder
+  exceeded a 5 Mbit/s target up to 28 Mbit/s in phase 1).
 - 2D engine path of the bridge (default `auto`): after a failed job the
   bridge converts on the CPU and retries the engine every 5 seconds
   without logging again; only the summary line of a bridge run counts
   the failures (`rga_errors`, `sw_frames`), so a silent degraded state
   is visible in `journalctl -u kvmd-mpp-bridge`, not in the ansible run.
-
-  While a viewer is connected the bridge takes 28-31 % of one core on a
-  static 1080p console (measured on the live board), about 38 % with the
-  moving test pattern of phase 1, almost all of it the UYVY -> NV12
-  conversion, against about 135 % for the MJPEG path; the encoder
-  needs about 1.3x the bitrate of libx264 for the same quality, hence
-  8 Mbit/s for crisp console text. The QP range 12..51 lets the rate
-  control hold the target on noisy content too (with 35 the encoder
-  exceeded a 5 Mbit/s target up to 28 Mbit/s in phase 1).
 - Mass storage is verified with a generated 64 MiB ext2 image (see
   "Validated"): connect through the API/Web UI (`set_params?image=...`,
   the parameter is `image`), the NanoPi sees the drive, mounts it read-write,

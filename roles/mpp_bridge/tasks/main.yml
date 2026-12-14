@@ -32,11 +32,6 @@
 - name: Install the MPP bridge
   when: mpp_bridge_supported | bool
   block:
-    - name: Record whether the release artifact gets installed
-      ansible.builtin.set_fact:
-        mpp_bridge_reinstalled: "{{ mpp_bridge_installed.stdout | default('') | trim != 'mpp-bridge ' ~ mpp_bridge_version }}"
-      when: mpp_bridge_installed is defined
-
     - name: Check for an installed kvmd
       ansible.builtin.stat:
         path: /etc/systemd/system/kvmd.service
@@ -92,8 +87,12 @@
       changed_when: false
       failed_when: false
 
+    - name: Record whether the release artifact gets installed
+      ansible.builtin.set_fact:
+        mpp_bridge_reinstalled: "{{ mpp_bridge_installed.stdout | default('') | trim != 'mpp-bridge ' ~ mpp_bridge_version }}"
+
     - name: Install the release artifact
-      when: mpp_bridge_installed.stdout | default('') | trim != "mpp-bridge " ~ mpp_bridge_version
+      when: mpp_bridge_reinstalled | bool
       block:
         - name: Create the cache directory
           ansible.builtin.file:

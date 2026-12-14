@@ -39,9 +39,11 @@ kvmd:
 {% if pikvm_h264_ready | default(false) %}
             - "--raw-sink={{ pikvm_h264_raw_sink_obj }}"
             - "--raw-sink-rm"
+{% endif %}
 
-    media:
-        memsink:
-            h264:
-                sink: {{ pikvm_h264_sink_obj }}
+{% if pikvm_h264_ready | default(false) %}
+media:
+    memsink:
+        h264:
+            sink: {{ pikvm_h264_sink_obj }}
 {% endif %}

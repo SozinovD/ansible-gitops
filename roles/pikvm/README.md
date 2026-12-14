@@ -142,8 +142,8 @@ installed and the role behaves exactly as before.
 - kvmd config: `kvmd.streamer.h264_bitrate.default` switches
   `features.h264` on, so the Web UI shows the stream mode menu and starts
   in Direct H.264 in browsers with `VideoDecoder`; MJPEG stays in the
-  menu and keeps working. `kvmd.media.memsink.h264.sink` points
-  kvmd-media at the sink.
+  menu and keeps working. `media.memsink.h264.sink` points kvmd-media at
+  the sink.
 - The role builds, starts both units and checks that they stay up and
   that the encoder produces frames (`mpp-bridge enc` as user `kvmd`) before
   it switches `features.h264` on; the test repeats after a rebuild or a

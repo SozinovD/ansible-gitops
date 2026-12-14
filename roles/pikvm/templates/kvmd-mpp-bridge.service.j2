@@ -20,7 +20,6 @@ ExecStart={{ pikvm_h264_bridge_bin }} bridge \
     --rc=cbr \
     --qp-min={{ pikvm_h264_qp_min }} \
     --qp-max={{ pikvm_h264_qp_max }}
-ExecStopPost=/bin/rm -f /dev/shm/{{ pikvm_h264_sink_obj }}
 Restart=always
 RestartSec=3
 NoNewPrivileges=true

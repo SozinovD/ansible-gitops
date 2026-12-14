@@ -14,12 +14,13 @@
 #define MS_VERSION ((uint32_t)7)
 
 // V4L2 fourcc values used by ustreamer
-#define MS_FMT_H264 ((uint32_t)875967048)   // V4L2_PIX_FMT_H264
-#define MS_FMT_JPEG ((uint32_t)1195724874)  // V4L2_PIX_FMT_JPEG
-#define MS_FMT_MJPEG ((uint32_t)1196444237) // V4L2_PIX_FMT_MJPEG
-#define MS_FMT_UYVY ((uint32_t)1498765657)  // V4L2_PIX_FMT_UYVY
-#define MS_FMT_YUYV ((uint32_t)1448695129)  // V4L2_PIX_FMT_YUYV
-#define MS_FMT_RGB24 ((uint32_t)0x47425052) // V4L2_PIX_FMT_RGB24
+#define MS_FOURCC(a, b, c, d) ((uint32_t)(a) | ((uint32_t)(b) << 8) | ((uint32_t)(c) << 16) | ((uint32_t)(d) << 24))
+#define MS_FMT_H264 MS_FOURCC('H', '2', '6', '4')    // V4L2_PIX_FMT_H264
+#define MS_FMT_JPEG MS_FOURCC('J', 'P', 'E', 'G')    // V4L2_PIX_FMT_JPEG
+#define MS_FMT_MJPEG MS_FOURCC('M', 'J', 'P', 'G')   // V4L2_PIX_FMT_MJPEG
+#define MS_FMT_UYVY MS_FOURCC('U', 'Y', 'V', 'Y')    // V4L2_PIX_FMT_UYVY
+#define MS_FMT_YUYV MS_FOURCC('Y', 'U', 'Y', 'V')    // V4L2_PIX_FMT_YUYV
+#define MS_FMT_RGB24 MS_FOURCC('R', 'G', 'B', '3')   // V4L2_PIX_FMT_RGB24
 
 typedef long double ldf;
 

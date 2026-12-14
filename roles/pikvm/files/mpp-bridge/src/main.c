@@ -755,6 +755,7 @@ static int run_bridge(const opts_s *o) {
 	ms_sink_s *raw = NULL;
 	ino_t raw_ino = 0;
 	bool raw_wait_reported = false;
+	uint32_t bad_format = 0;
 	double ino_checked = 0;
 	char raw_path[512];
 	snprintf(raw_path, sizeof(raw_path), "/dev/shm/%s", o->raw_sink);
@@ -893,11 +894,15 @@ static int run_bridge(const opts_s *o) {
 		st.cpu_begin += cpu_ms() - c0;
 		c0 = cpu_ms();
 		if (!convert_to_nv12(&meta, raw_buf, mpp_enc_y(&enc), enc.hor_stride, mpp_enc_uv(&enc), enc.hor_stride)) {
-			fprintf(stderr, "unsupported raw frame format %u\n", meta.format);
+			if (bad_format != meta.format) { // once per format, not once per frame
+				fprintf(stderr, "%.1fs: unsupported raw frame format %u, skipping frames\n", wall_s() - t_start, meta.format);
+				bad_format = meta.format;
+			}
 			st.errors++;
 			usleep(20000);
 			continue;
 		}
+		bad_format = 0;
 		st.cpu_conv += cpu_ms() - c0;
 
 		const uint8_t *pkt;

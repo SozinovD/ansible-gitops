@@ -114,7 +114,7 @@ next to MJPEG; on boards without that node nothing of the following is
 installed and the role behaves exactly as before.
 
 - `mpp-bridge` (sources vendored in `files/mpp-bridge/`, byte-identical to
-  the `pikvm-mpp-bridge` repository at commit `6c1bcda`, GPL-3.0-or-later)
+  the `pikvm-mpp-bridge` repository at commit `dd4fecd`, GPL-3.0-or-later)
   reads the raw UYVY frames ustreamer publishes with
   `--raw-sink=kvmd::ustreamer::raw`, converts them to NV12 and encodes
   H.264 (Constrained Baseline, level 4.0, CBR, SPS/PPS on every IDR) into
@@ -123,7 +123,10 @@ installed and the role behaves exactly as before.
   idle KVM pays nothing for it. Unit `kvmd-mpp-bridge.service` (user
   `kvmd`); the udev rules give group `kvmd` access to `/dev/mpp_service`
   and to the DMA heaps (`/dev/dma_heap/*`, 0600 root:root by default),
-  which MPP needs to allocate its buffers.
+  which MPP needs to allocate its buffers. The H.264 sink object
+  `/dev/shm/kvmd::ustreamer::h264` is kept across restarts of the bridge:
+  kvmd-media holds it open between its sessions and only a restart of
+  kvmd-media recovers from a replaced object.
 - librockchip-mpp is not in Debian: `files/build-mpp.sh` clones it at the
   pinned `pikvm_h264_mpp_commit` and builds it and the bridge on the board
   (about 7 minutes with `-j2` on the 2 GB Zero 3). MPP is installed under
@@ -253,9 +256,10 @@ installed and the role behaves exactly as before.
   takes `pikvm_h264_bitrate` and `pikvm_h264_gop` from its unit. kvmd-media
   advertises `avc1.42E01F` (level 3.1) while the stream is level 4.0, the
   same combination upstream PiKVM ships with its 1080p ustreamer stream.
-  While a viewer is connected the bridge takes about 38 % of one core,
-  almost all of it the UYVY -> NV12 conversion (phase 1 measurement with
-  the test pattern), against about 135 % for the MJPEG path; the encoder
+  While a viewer is connected the bridge takes 28-31 % of one core on a
+  static 1080p console (measured on the live board), about 38 % with the
+  moving test pattern of phase 1, almost all of it the UYVY -> NV12
+  conversion, against about 135 % for the MJPEG path; the encoder
   needs about 1.3x the bitrate of libx264 for the same quality, hence
   8 Mbit/s for crisp console text. The QP range 12..51 lets the rate
   control hold the target on noisy content too (with 35 the encoder

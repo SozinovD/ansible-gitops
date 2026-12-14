@@ -107,12 +107,19 @@ ms_sink_s *ms_open(const char *name, const char *obj, bool server, mode_t mode, 
 		sink->mem = NULL;
 		goto error;
 	}
-	if (server && (sink->mem->magic != MS_MAGIC || sink->mem->version != MS_VERSION)) {
-		// A new object is zeroed until the first frame is published: without the magic every
-		// liveness check would take the empty sink for one with clients (the lab chain always
-		// had a reader from the start, so this was never seen there)
-		sink->mem->magic = MS_MAGIC;
-		sink->mem->version = MS_VERSION;
+	if (server) {
+		// The object is kept across restarts of the bridge: kvmd-media holds it open and polls it
+		// between its sessions, so it must never be replaced, only its content. A new object is
+		// zeroed until the first frame is published: without the magic every liveness check would
+		// take the empty sink for one with clients (the lab chain always had a reader from the
+		// start, so this was never seen there). The frame of an earlier bridge is not ours.
+		if (flock(sink->fd, LOCK_EX) == 0) {
+			sink->mem->magic = MS_MAGIC;
+			sink->mem->version = MS_VERSION;
+			sink->mem->used = 0;
+			sink->mem->key_requested = false;
+			flock(sink->fd, LOCK_UN);
+		}
 	}
 	return sink;
 

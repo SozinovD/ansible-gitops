@@ -77,7 +77,7 @@
       ansible.builtin.systemd_service:
         name: kvmd-media.service
         enabled: true
-        state: "{{ 'restarted' if pikvm_h264_units is changed else 'started' }}"
+        state: "{{ 'restarted' if (pikvm_h264_build is changed or pikvm_h264_units is changed) else 'started' }}"
 
     - name: Verify the H.264 services
       ansible.builtin.shell: |

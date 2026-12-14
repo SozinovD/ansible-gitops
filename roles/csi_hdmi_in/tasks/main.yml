@@ -289,13 +289,19 @@
     - name: Check the built module stamp
       ansible.builtin.stat:
         path: "{{ csi_hdmi_in_install_dir }}/.module-built-{{ ansible_kernel }}"
-        get_checksum: true
       register: csi_hdmi_in_module_stamp
+
+    - name: Read the built module stamp
+      ansible.builtin.slurp:
+        src: "{{ csi_hdmi_in_install_dir }}/.module-built-{{ ansible_kernel }}"
+      register: csi_hdmi_in_module_stamp_sum
+      when: csi_hdmi_in_module_stamp.stat.exists
+      check_mode: false
 
     - name: Build the patched module
       when: >-
         not csi_hdmi_in_module_stamp.stat.exists
-        or csi_hdmi_in_distro_module.stat.checksum | default('') != csi_hdmi_in_module_stamp.stat.checksum | default('')
+        or csi_hdmi_in_distro_module.stat.checksum | default('') != csi_hdmi_in_module_stamp_sum.content | default('') | b64decode | trim
       block:
         - name: Deploy the patched module sources
           ansible.builtin.copy:

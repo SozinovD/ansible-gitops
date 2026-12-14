@@ -215,6 +215,10 @@ uint8_t *mpp_enc_uv(const mpp_enc_s *e) {
 	return mpp_enc_y(e) + (size_t)e->hor_stride * e->ver_stride;
 }
 
+int mpp_enc_fd(const mpp_enc_s *e) {
+	return mpp_buffer_get_fd(e->frm_buf);
+}
+
 void mpp_enc_request_idr(mpp_enc_s *e) {
 	e->idr_pending = true;
 }

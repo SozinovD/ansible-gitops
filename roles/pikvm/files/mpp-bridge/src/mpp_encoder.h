@@ -52,6 +52,9 @@ void mpp_enc_begin_frame(mpp_enc_s *e);
 uint8_t *mpp_enc_y(const mpp_enc_s *e);
 uint8_t *mpp_enc_uv(const mpp_enc_s *e);
 
+// dma-buf fd of the input frame (the 2D engine writes it through this fd)
+int mpp_enc_fd(const mpp_enc_s *e);
+
 // Ask for an IDR on the next encode()
 void mpp_enc_request_idr(mpp_enc_s *e);
 

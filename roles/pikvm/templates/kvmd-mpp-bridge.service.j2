@@ -13,6 +13,7 @@ ExecStart={{ pikvm_h264_bridge_bin }} bridge \
     --raw-sink={{ pikvm_h264_raw_sink_obj }} \
     --h264-sink={{ pikvm_h264_sink_obj }} \
     --h264-sink-mode=0660 \
+    --convert={{ pikvm_h264_convert }} \
     --bps={{ pikvm_h264_bitrate * 1000 }} \
     --gop={{ pikvm_h264_gop }} \
     --profile=66 \

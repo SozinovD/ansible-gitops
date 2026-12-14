@@ -27,6 +27,9 @@
     SRC: "{{ pikvm_src_dir }}"
     COMMIT: "{{ pikvm_h264_mpp_commit }}"
     REPO: "{{ pikvm_h264_mpp_repo }}"
+    RGA_COMMIT: "{{ pikvm_h264_rga_commit if pikvm_h264_rga_enabled | bool else '' }}"
+    RGA_REPO: "{{ pikvm_h264_rga_repo }}"
+    RGA_LIB_SHA256: "{{ pikvm_h264_rga_lib_checksum }}"
     JOBS: "{{ pikvm_h264_build_jobs }}"
     BIN: "{{ pikvm_h264_bridge_bin }}"
   block:
@@ -36,19 +39,11 @@
       register: pikvm_h264_stamp
       changed_when: false
 
-    - name: Build MPP and the H.264 bridge
+    - name: Build MPP, librga and the H.264 bridge
       ansible.builtin.command:
         cmd: sh "{{ pikvm_h264_build_script }}" build
       when: pikvm_h264_stamp.stdout != "ok"
       register: pikvm_h264_build
-
-    - name: Test the hardware encoder
-      ansible.builtin.command:
-        cmd: "{{ pikvm_h264_bridge_bin }} enc --frames 10 --output none"
-      become: true
-      become_user: "{{ pikvm_user }}"
-      changed_when: false
-      when: pikvm_h264_build is changed or pikvm_udev_rules is changed
 
     - name: Install the H.264 units
       ansible.builtin.template:
@@ -66,6 +61,26 @@
       ansible.builtin.systemd_service:
         daemon_reload: true
       when: pikvm_h264_units is changed
+
+    - name: Test the hardware encoder
+      ansible.builtin.command:
+        cmd: "{{ pikvm_h264_bridge_bin }} enc --frames 10 --output none --convert={{ pikvm_h264_convert }}"
+      become: true
+      become_user: "{{ pikvm_user }}"
+      changed_when: false
+      register: pikvm_h264_test
+      when: pikvm_h264_build is changed or pikvm_udev_rules is changed or pikvm_h264_units is changed
+
+    - name: Warn when the 2D engine did not convert
+      ansible.builtin.debug:
+        msg: >-
+          The bridge converted on the CPU although {{ pikvm_h264_convert }} asks for the 2D engine
+          ({{ pikvm_h264_rga_device }}); the stream still works. RGA lines of the test:
+          {{ (pikvm_h264_test.stderr | default('') | split('\n') | select('search', 'RGA') | list) }}
+      when:
+        - pikvm_h264_rga_enabled | bool
+        - pikvm_h264_convert == 'auto'
+        - pikvm_h264_test is skipped | ternary(false, 'Rockchip 2D engine' not in (pikvm_h264_test.stdout ~ pikvm_h264_test.stderr))
 
     - name: Start the H.264 bridge
       ansible.builtin.systemd_service:

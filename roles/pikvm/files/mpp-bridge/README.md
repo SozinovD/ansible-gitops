@@ -8,14 +8,15 @@ SoC video encoder (`rkvenc`, `/dev/mpp_service`, Rockchip MPP) instead of the CP
 1080p30, needs about 13 ms and 1 ms of CPU per frame, ran ten minutes without a
 single error or kernel message, and fits the uStreamer memsink interface that
 kvmd-media and the Janus plugin already consume. The bridge around it (format
-conversion plus the memsink protocol) costs about 38 % of one core while a
-viewer is connected, against ~135 % for the current CPU MJPEG; libx264 cannot
-even hold 30 fps on this SoC (21 fps at 200 % with `ultrafast`). The caveats:
+conversion plus the memsink protocol) costs about 17 % of one core while a
+viewer is connected since phase 3 converts on the 2D engine (38 % with the
+conversion on the CPU), against ~135 % for the current CPU MJPEG; libx264
+cannot even hold 30 fps on this SoC (21 fps at 200 % with `ultrafast`). The caveats:
 the hardware encoder needs about 1.3x the bitrate of x264 for the same quality
 and 5 Mbit/s is too little for crisp 1-pixel text (8 Mbit/s recommended), the
 rate control needs an open QP range for noisy content, the browser side was not
 exercised in phase 1, and the stack lives outside Debian (librockchip-mpp has
-to be built on the board).
+to be built on the board, librga comes as a prebuilt library from airockchip).
 
 This repository is the phase 1 prototype: research, measurements and a working
 encoder/bridge. Nothing here is deployed; the integration into the `pikvm` role
@@ -30,7 +31,7 @@ HDMI -> TC358743 -> rkisp -> UYVY 1920x1080@30 --+-- CPU JPEG -> HTTP MJPEG, sna
                                                  +-- --raw-sink=kvmd::ustreamer::raw
                                                         |
                      mpp-bridge bridge  (this repository, one process)
-                     UYVY -> NV12 (NEON) -> /dev/mpp_service H.264 -> kvmd::ustreamer::h264
+                     UYVY -> NV12 (2D engine) -> /dev/mpp_service H.264 -> kvmd::ustreamer::h264
                                                         |
                                    +--------------------+---------------------+
                           kvmd-media ("Direct H.264", WebCodecs)   kvmd-janus (WebRTC, optional)
@@ -166,6 +167,58 @@ pattern, `bench/soak-*`):
 | Kernel messages during the run | none (`dmesg` diff empty) |
 | Recording | 366 MB, 17,995 frames (exactly what the client received), decodes with ffmpeg without errors (`bench/soak-decode.log`)
 
+### UYVY -> NV12 on the 2D engine (phase 3)
+
+The conversion was the expensive part of the bridge. Since phase 3 it runs
+on the Rockchip 2D engine (`/dev/rga`, RGA2-Enhance on the Zero 3) through
+librga (`airockchip/librga` commit `2b32edcb`, im2d API, shipped as a prebuilt
+aarch64 library): `--convert=auto` (default) uses the engine and falls back to
+the NEON path of the CPU when the engine is missing or a job fails,
+`--convert=rga` and `--convert=neon` force one path (`rga` still falls back
+in `bridge` mode rather than break the stream, in `enc` mode it fails).
+
+| 1920x1080, 30 fps | CPU (NEON) | 2D engine (RGA) |
+| --- | --- | --- |
+| `mpp-bridge enc`: conversion, share of one core | 25.5 % | 4.4 % |
+| `rga-check`: conversion of one frame | 7.7 ms CPU | 4.5 ms wall, 0.3 ms CPU |
+| `rga-check`: cache clean of the frame source before a job | - | 0.22 ms (0.35 ms for the 6.9 MB buffer of the bridge) |
+| lab chain pub -> bridge -> client: bridge process, share of one core | 28-38 % (phase 1) | SOAK_CPU % |
+| output against the CPU path, 180 pattern frames | reference | luma byte-identical, chroma = even rows |
+
+How it works:
+
+- The frame copy of the bridge lives in a cacheable dma-heap buffer
+  (`/dev/dma_heap/system`, mmap'ed), imported once as an RGA handle together
+  with the dma-buf of the MPP input frame; a job is one synchronous
+  `improcess()` call after an explicit cache clean of the source
+  (`DMA_BUF_IOCTL_SYNC`).
+- Plain malloc'ed memory can not be the source: the RGA driver of the vendor
+  kernel maps pinned user pages as a single DMA segment only
+  (`rga_dma_map_sgt`), which a strict IOMMU domain never delivers for
+  scattered pages ("dma_map_sg mapped more than one segment" in dmesg); a
+  dma-buf import may scatter.
+- The engine writes straight into the encoder input. The CPU never writes to
+  that buffer in this mode and the encoder never reads it through the CPU,
+  so the cache clean of the encoder (`mpp_buffer_sync_end`) has nothing
+  stale to write back; a frame that falls back to the CPU starts with the
+  cache invalidate of `mpp_buffer_sync_begin`, which drops the lines the
+  engine changed.
+- The RGB24 "no signal" frame of ustreamer is always converted on the CPU.
+- A failed job is logged once, the stream continues on the CPU and the
+  engine is retried silently every 5 s; `sw_frames` and `rga_errors` of the
+  summary line count what happened.
+- The engine has no vertical chroma filter: for 4:2:2 -> 4:2:0 it keeps the
+  chroma of the even rows where the NEON path averages both rows (maximum
+  difference 4).
+
+Evidence (`bench/rga-*.txt`, `bench/rga-soak-*.log`): `rga-check` compared both
+paths byte by byte on 180 pattern frames with source and destination buffers
+in a DMA heap filled with garbage before every frame: zero luma mismatches,
+zero corrupt frames. A SOAK_SECONDS s realtime soak of the lab chain with
+`--convert=rga`: SOAK_FRAMES frames at SOAK_FPS fps, no error, no software
+frame, no RGA error, and the recorded stream decodes with SOAK_DECODE.
+PSNR_LINES
+
 ## How kvmd streams H.264 and what the bridge implements
 
 Details with source references: [docs/kvmd-h264-path.md](docs/kvmd-h264-path.md).
@@ -199,10 +252,13 @@ LAB=~/mpp-lab JOBS=2 ~/mpp-lab/pikvm-mpp-bridge/scripts/build.sh
 ```
 
 `build.sh` clones Rockchip MPP (about 6 minutes with `-j2` on this board),
-installs it to `~/mpp-lab/usr`, builds `mpp-bridge` and links it with an rpath
-to that directory. Running needs access to `/dev/mpp_service` (0600 root:root
-on the vendor kernel, hence a udev rule for the `video` group in the
-integration plan) and `/dev/dri/card0` (root:video):
+installs it to `~/mpp-lab/usr`, checks out librga at its pinned commit (the
+upstream repository ships the prebuilt aarch64 `librga.so` and the headers,
+installed next to MPP; `HAVE_RGA=0` skips it), builds `mpp-bridge` and links
+it with an rpath to that directory. Running needs access to `/dev/mpp_service`
+and `/dev/rga` (0600 root:root on the vendor kernel, hence the udev rules of
+the `pikvm` role) and `/dev/dri/card0` (root:video); the commands below were
+run with `sudo`:
 
 ```sh
 # encode the test pattern for 10 seconds
@@ -229,6 +285,7 @@ described in the integration plan.
 | script | what it does |
 | --- | --- |
 | `scripts/bench-bridge.sh [s] [options]` | pub -> bridge -> kvmd-style client through lab memsinks, prints client and bridge statistics |
+| `make rga-check HAVE_RGA=1 MPP_PREFIX=…`, then `sudo ./rga-check …` | lab tool: converts every frame with the 2D engine and with the CPU and compares the two NV12 images byte by byte (pattern, raw UYVY file or a live memsink), see the phase 3 section |
 | `scripts/bench-x264.sh [s] [preset] [bps]` | libx264 baseline through ffmpeg on a pipe from `gen` |
 | `scripts/bench-quality.sh [frames]` | PSNR/SSIM of MPP and libx264 against the source frames, PNG frames for visual inspection |
 | `scripts/bench-throughput.sh` | unpaced libx264 vs MPP, 100 frames from tmpfs |
@@ -260,8 +317,8 @@ with the `avc1.42E01F` codec string that kvmd-media advertises while the
 stream is level 4.0 — expected to work, one-line fix if not), the end-to-end
 latency with a real browser (2-3 frame periods expected), the behaviour on a
 real HDMI mode change (the bridge reopens the encoder on a geometry change, as
-ustreamer does), CPU numbers of the RGA or ISP self-path alternatives, the
-effort figures of the integration plan.
+ustreamer does), CPU numbers of the ISP self-path alternative, the effort
+figures of the integration plan. Phase 3 measured the 2D engine path (see above).
 
 ## Open questions
 
@@ -270,9 +327,11 @@ effort figures of the integration plan.
 2. WebRTC or not: Debian trixie has no `janus` package; the gateway and the
    ustreamer plugin would be built from source. Is the "Direct H.264" path
    enough for the LAN use case?
-3. CPU of the UYVY->NV12 conversion (24 % of a core): RGA (`/dev/rga`, needs
-   librga) or the ISP self-path (`/dev/video1`, NV12 directly from the ISP)
-   could remove most of it; both touch the media pipeline and were out of scope.
+3. CPU of the UYVY->NV12 conversion: solved in phase 3 with the 2D engine (4 %
+   instead of 24 % of a core, see above). The ISP self-path (`/dev/video1`,
+   NV12 directly from the ISP) would remove the conversion and its copy
+   altogether, but it changes the fragile media pipeline of this board and
+   stays an alternative.
 4. Rate control on noisy content needs `qp_max` 51; the right default and the
    bitrate for text-heavy KVM screens (5 vs 8 Mbit/s) should be decided on a
    real console screen.

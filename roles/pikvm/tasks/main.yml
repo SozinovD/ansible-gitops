@@ -40,9 +40,15 @@
     path: "{{ pikvm_h264_mpp_device }}"
   register: pikvm_h264_device
 
+- name: Check for the Rockchip 2D engine
+  ansible.builtin.stat:
+    path: "{{ pikvm_h264_rga_device }}"
+  register: pikvm_h264_rga
+
 - name: Detect the boards with the hardware H.264 encoder
   ansible.builtin.set_fact:
     pikvm_h264_supported: "{{ pikvm_h264_device.stat.exists and pikvm_h264_device.stat.ischr }}"
+    pikvm_h264_rga_enabled: "{{ pikvm_h264_convert != 'neon' and pikvm_h264_rga.stat.exists and pikvm_h264_rga.stat.ischr }}"
 
 - name: Install PiKVM packages
   ansible.builtin.package:
@@ -221,7 +227,10 @@
   register: pikvm_udev_rules
 
 - name: Reload udev rules
-  ansible.builtin.shell: udevadm control --reload-rules && udevadm trigger --subsystem-match=video4linux --subsystem-match=media --subsystem-match=dma_heap && udevadm trigger --sysname-match={{ pikvm_h264_mpp_device | basename }}
+  ansible.builtin.shell: >-
+    udevadm control --reload-rules && udevadm trigger --subsystem-match=video4linux --subsystem-match=media --subsystem-match=dma_heap
+    && udevadm trigger --sysname-match={{ pikvm_h264_mpp_device | basename }}
+    {{ '&& udevadm trigger --sysname-match=' ~ (pikvm_h264_rga_device | basename) if pikvm_h264_rga_enabled | default(false) else '' }}
   when: pikvm_udev_rules is changed
   changed_when: false
 

@@ -25,6 +25,7 @@
 #include <unistd.h>
 
 #include "convert.h"
+#include "convert_rga.h"
 #include "memsink.h"
 #include "mpp_encoder.h"
 #include "pattern.h"
@@ -74,6 +75,8 @@ typedef struct {
 	double active_s; // bridge: time with H.264 clients
 	long overruns;
 	long errors;
+	long sw_frames;   // converted on the CPU
+	long rga_errors; // failed jobs of the 2D engine
 } stats_s;
 
 static void stats_init(stats_s *s) {
@@ -119,8 +122,8 @@ static void stats_report(stats_s *s, const char *header, bool final) {
 	}
 
 	fprintf(g_report, "%s %s\n", final ? "=== mpp-bridge summary ===" : "--- mpp-bridge progress ---", header ? header : "");
-	fprintf(g_report, "frames=%ld keyframes=%ld wall_s=%.2f fps=%.2f errors=%ld overruns=%ld\n",
-		s->frames, s->keyframes, wall, (wall > 0) ? s->frames / wall : 0, s->errors, s->overruns);
+		fprintf(g_report, "frames=%ld keyframes=%ld wall_s=%.2f fps=%.2f errors=%ld overruns=%ld sw_frames=%ld rga_errors=%ld\n",
+		s->frames, s->keyframes, wall, (wall > 0) ? s->frames / wall : 0, s->errors, s->overruns, s->sw_frames, s->rga_errors);
 	fprintf(g_report, "cpu_total_pct=%.1f cpu_user_pct=%.1f cpu_sys_pct=%.1f%s%.1f\n",
 		(wall > 0) ? cpu / (wall * 10.0) : 0, (wall > 0) ? user / (wall * 10.0) : 0, (wall > 0) ? sys / (wall * 10.0) : 0,
 		(s->active_s > 0) ? " cpu_total_pct_while_active=" : "",
@@ -150,10 +153,13 @@ static void stats_report(stats_s *s, const char *header, bool final) {
 
 // ===== options =====
 
+typedef enum { CONVERT_AUTO, CONVERT_RGA, CONVERT_NEON } convert_mode_e;
+
 typedef struct {
 	const char *mode;
 	int width, height, fps;
 	pattern_kind_e kind;
+	convert_mode_e convert;
 	uint32_t seed;
 
 	const char *source;      // pattern | file | stdin
@@ -209,6 +215,7 @@ static void usage(FILE *out) {
 		"  --bt709             signal BT.709 limited range in the VUI (default on)\n"
 		"  --no-bt709\n"
 		"  --idr-every N       force an IDR every N frames (default 0, only the GOP)\n"
+		"  --convert MODE       UYVY -> NV12 conversion: auto (default: the 2D engine when usable, else CPU), rga, neon\n"
 		"pub / bridge:\n"
 		"  --raw-sink OBJ       raw memsink (default lab::ustreamer::raw for pub, kvmd::ustreamer::raw for bridge)\n"
 		"  --raw-sink-mode N    (pub) octal mode of the raw sink (default 0660)\n"
@@ -230,6 +237,7 @@ static bool parse_opts(opts_s *o, int argc, char **argv) {
 	o->height = 1080;
 	o->fps = 30;
 	o->kind = PATTERN_DESKTOP;
+	o->convert = CONVERT_AUTO;
 	o->seed = 20261214;
 	o->source = "pattern";
 	o->input_format = "uyvy";
@@ -256,7 +264,7 @@ static bool parse_opts(opts_s *o, int argc, char **argv) {
 		OPT_BPS = 1000, OPT_GOP, OPT_PROFILE, OPT_LEVEL, OPT_RC, OPT_QP, OPT_QP_MIN, OPT_QP_MAX,
 		OPT_CABAC, OPT_LOW_DELAY, OPT_BT709, OPT_NO_BT709, OPT_IDR_EVERY,
 		OPT_RAW_SINK, OPT_RAW_SINK_MODE, OPT_H264_SINK, OPT_H264_SINK_MODE, OPT_CLIENT_TTL,
-		OPT_GEN_FORMAT, OPT_REPORT_INTERVAL,
+		OPT_GEN_FORMAT, OPT_REPORT_INTERVAL, OPT_CONVERT,
 	};
 	static const struct option longs[] = {
 		{"width", required_argument, NULL, 'w'},
@@ -292,6 +300,7 @@ static bool parse_opts(opts_s *o, int argc, char **argv) {
 		{"client-ttl", required_argument, NULL, OPT_CLIENT_TTL},
 		{"gen-format", required_argument, NULL, OPT_GEN_FORMAT},
 		{"report-interval", required_argument, NULL, OPT_REPORT_INTERVAL},
+		{"convert", required_argument, NULL, OPT_CONVERT},
 		{"verbose", no_argument, NULL, 'v'},
 		{"help", no_argument, NULL, 'H'},
 		{NULL, 0, NULL, 0},
@@ -338,6 +347,12 @@ static bool parse_opts(opts_s *o, int argc, char **argv) {
 			case OPT_CLIENT_TTL: o->client_ttl = atoi(optarg); break;
 			case OPT_GEN_FORMAT: o->gen_format = optarg; break;
 			case OPT_REPORT_INTERVAL: o->report_interval = atof(optarg); break;
+			case OPT_CONVERT:
+				if (!strcmp(optarg, "rga")) o->convert = CONVERT_RGA;
+				else if (!strcmp(optarg, "neon")) o->convert = CONVERT_NEON;
+				else if (!strcmp(optarg, "auto")) o->convert = CONVERT_AUTO;
+				else { usage(stderr); return false; }
+				break;
 			default: usage(stderr); return false;
 		}
 	}
@@ -359,13 +374,83 @@ static bool parse_opts(opts_s *o, int argc, char **argv) {
 
 static void describe(const opts_s *o, char *buf, size_t cap) {
 	snprintf(buf, cap,
-		"mode=%s geometry=%dx%d@%d pattern=%s input=%s/%s rc=%s bps=%u gop=%u profile=%d level=%d cabac=%d low_delay=%d qp=[%d..%d]",
+		"mode=%s geometry=%dx%d@%d pattern=%s input=%s/%s convert=%s rc=%s bps=%u gop=%u profile=%d level=%d cabac=%d low_delay=%d qp=[%d..%d]",
 		o->mode, o->width, o->height, o->fps,
 		o->kind == PATTERN_TERMINAL ? "terminal" : (o->kind == PATTERN_VIDEO ? "video" : "desktop"),
 		o->source, o->input_format,
+		o->convert == CONVERT_RGA ? "rga" : (o->convert == CONVERT_NEON ? "neon" : "auto"),
 		o->enc.rc_mode == MPP_ENC_RC_MODE_CBR ? "cbr" : (o->enc.rc_mode == MPP_ENC_RC_MODE_VBR ? "vbr" : "fixqp"),
 		o->enc.bps, o->enc.gop, o->enc.profile, o->enc.level, o->enc.cabac, o->enc.low_delay,
 		o->enc.qp_min, o->enc.qp_max);
+}
+
+// ===== UYVY -> NV12 conversion =====
+
+// The Rockchip 2D engine (RGA) or the CPU. auto and rga try the engine and keep the stream on
+// the CPU when it fails: one journal line per outcome, a silent retry every RGA_RETRY_S seconds.
+#define RGA_RETRY_S 5.0
+
+typedef struct {
+	convert_mode_e mode;
+	rga_cvt_s *rga;
+	double retry_ts;
+	bool reported; // the decision is logged once
+	bool failed;   // an RGA job failed
+} converter_s;
+
+static void converter_init(converter_s *cv, convert_mode_e mode) {
+	memset(cv, 0, sizeof(*cv));
+	cv->mode = mode;
+}
+
+static void converter_close(converter_s *cv) {
+	rga_cvt_close(cv->rga);
+	cv->rga = NULL;
+}
+
+// Opens the engine when needed; true when convert_frame() will try it
+static bool rga_ready(converter_s *cv) {
+	if (cv->mode == CONVERT_NEON) {
+		return false;
+	}
+	if (cv->rga == NULL && wall_s() >= cv->retry_ts) {
+		char err[160];
+		cv->rga = rga_cvt_open(err, sizeof(err));
+		if (cv->rga == NULL) {
+			if (!cv->reported) {
+				fprintf(stderr, "RGA is not usable (%s), converting on the CPU\n", err);
+				cv->reported = true;
+			}
+			cv->retry_ts = wall_s() + RGA_RETRY_S;
+			return false;
+		}
+		if (!cv->reported) {
+			fprintf(stderr, "converting on the Rockchip 2D engine (RGA %s)\n", rga_cvt_version(cv->rga));
+			cv->reported = true;
+		}
+	}
+	return cv->rga != NULL;
+}
+
+// true: the frame is in the encoder input, written by the engine.
+// false: the caller writes it with convert_to_nv12() (the CPU, also for the RGB24 "no signal" frame).
+static bool convert_frame(converter_s *cv, stats_s *st, const mpp_enc_s *enc, const ms_shared_s *meta,
+	rga_src_s *src, uint32_t dst_gen) {
+	if (!rga_cvt_supported(meta->format) || !rga_ready(cv)) {
+		return false;
+	}
+	if (rga_cvt_frame(cv->rga, meta, src, mpp_enc_fd(enc), enc->hor_stride, enc->ver_stride, dst_gen)) {
+		return true;
+	}
+	if (!cv->failed) {
+		fprintf(stderr, "RGA conversion failed (%s), converting on the CPU\n", rga_cvt_error(cv->rga));
+		cv->failed = true;
+	}
+	st->rga_errors++;
+	rga_cvt_close(cv->rga);
+	cv->rga = NULL;
+	cv->retry_ts = wall_s() + RGA_RETRY_S;
+	return false;
 }
 
 // ===== frame source =====
@@ -569,6 +654,16 @@ static int run_enc(const opts_s *o) {
 
 	stats_s st;
 	stats_init(&st);
+	converter_s cv;
+	converter_init(&cv, o->convert);
+	char cvt_err[160];
+	rga_src_s *src_buf = rga_src_alloc((size_t)o->width * o->height * 3, cvt_err, sizeof(cvt_err));
+	if (!src_buf) {
+		fprintf(stderr, "can't allocate the frame buffer: %s\n", cvt_err);
+		mpp_enc_close(&enc);
+		source_close(&src);
+		return 1;
+	}
 	char header[512];
 	describe(o, header, sizeof(header));
 	fprintf(stderr, "%s\n", header);
@@ -596,9 +691,27 @@ static int run_enc(const opts_s *o) {
 		}
 
 		c0 = cpu_ms();
-		mpp_enc_begin_frame(&enc);
-		st.cpu_begin += cpu_ms() - c0;
-		c0 = cpu_ms();
+		const bool try_rga = meta.format != 0 && rga_ready(&cv);
+		if (try_rga) { // the engine reads a shared buffer: copy the frame into it like the bridge does
+			memcpy(rga_src_data(src_buf), frame, (size_t)o->width * o->height * 2);
+			st.cpu_gen += cpu_ms() - c0;
+			c0 = cpu_ms();
+		}
+		const bool by_rga = try_rga && convert_frame(&cv, &st, &enc, &meta, src_buf, 0);
+		if (!by_rga && meta.format != 0 && o->convert == CONVERT_RGA) { // the benchmark asked for the engine
+			fprintf(stderr, "--convert=rga: frame %d was not converted by RGA\n", n);
+			st.errors++;
+			break;
+		}
+		if (by_rga) {
+			st.cpu_conv += cpu_ms() - c0;
+		} else {
+			st.sw_frames += (meta.format != 0);
+			c0 = cpu_ms();
+			mpp_enc_begin_frame(&enc); // the CPU writes the frame: drop stale lines first
+			st.cpu_begin += cpu_ms() - c0;
+			c0 = cpu_ms();
+		}
 		if (meta.format == 0) { // NV12 in, possibly another stride
 			const uint8_t *sy = frame;
 			// the scratch image of the pattern has a padded vertical stride (16-aligned)
@@ -611,7 +724,7 @@ static int run_enc(const opts_s *o) {
 			for (int r = 0; r < (o->height + 1) / 2; r++) {
 				memcpy(duv + (size_t)r * enc.hor_stride, suv + (size_t)r * meta.stride, o->width);
 			}
-		} else {
+		} else if (!by_rga) {
 			if (!convert_to_nv12(&meta, frame, mpp_enc_y(&enc), enc.hor_stride, mpp_enc_uv(&enc), enc.hor_stride)) {
 				fprintf(stderr, "unsupported input format\n");
 				st.errors++;
@@ -680,6 +793,8 @@ static int run_enc(const opts_s *o) {
 		fclose(csv);
 	}
 	stats_report(&st, header, true);
+	converter_close(&cv);
+	rga_src_free(src_buf);
 	mpp_enc_close(&enc);
 	source_close(&src);
 	return (st.errors || st.frames == 0) ? 1 : 0;
@@ -764,10 +879,18 @@ static int run_bridge(const opts_s *o) {
 	if (!out) {
 		return 1;
 	}
-	uint8_t *raw_buf = malloc(1920 * 1200 * 3);
+	char cvt_err[160];
+	rga_src_s *raw_src = rga_src_alloc(1920 * 1200 * 3, cvt_err, sizeof(cvt_err));
+	if (!raw_src) {
+		fprintf(stderr, "can't allocate the frame buffer: %s\n", cvt_err);
+		ms_close(out);
+		return 1;
+	}
+	uint8_t *raw_buf = rga_src_data(raw_src);
 
 	mpp_enc_s enc;
 	bool enc_open = false;
+	uint32_t enc_gen = 0; // changes at every encoder (re)open: the input buffer is a new one
 	ms_shared_s last_geo;
 	memset(&last_geo, 0, sizeof(last_geo));
 	int last_online = -1;
@@ -776,6 +899,8 @@ static int run_bridge(const opts_s *o) {
 
 	stats_s st;
 	stats_init(&st);
+	converter_s cv;
+	converter_init(&cv, o->convert);
 	char header[512];
 	describe(o, header, sizeof(header));
 	fprintf(stderr, "%s\nraw_sink=%s h264_sink=%s\n", header, o->raw_sink, o->h264_sink);
@@ -875,6 +1000,7 @@ static int run_bridge(const opts_s *o) {
 				break;
 			}
 			enc_open = true;
+			enc_gen++;
 			last_geo = meta;
 			last_online = -1;
 			fprintf(stderr, "%.1fs: encoder opened for %ux%u format=%u stride=%u\n",
@@ -890,17 +1016,23 @@ static int run_bridge(const opts_s *o) {
 		}
 
 		double c0 = cpu_ms();
-		mpp_enc_begin_frame(&enc);
-		st.cpu_begin += cpu_ms() - c0;
-		c0 = cpu_ms();
-		if (!convert_to_nv12(&meta, raw_buf, mpp_enc_y(&enc), enc.hor_stride, mpp_enc_uv(&enc), enc.hor_stride)) {
-			if (bad_format != meta.format) { // once per format, not once per frame
-				fprintf(stderr, "%.1fs: unsupported raw frame format %u, skipping frames\n", wall_s() - t_start, meta.format);
-				bad_format = meta.format;
+		if (convert_frame(&cv, &st, &enc, &meta, raw_src, enc_gen)) {
+			st.cpu_conv += cpu_ms() - c0;
+		} else {
+			st.sw_frames++;
+			c0 = cpu_ms();
+			mpp_enc_begin_frame(&enc); // the CPU writes the frame: drop stale lines first
+			st.cpu_begin += cpu_ms() - c0;
+			c0 = cpu_ms();
+			if (!convert_to_nv12(&meta, raw_buf, mpp_enc_y(&enc), enc.hor_stride, mpp_enc_uv(&enc), enc.hor_stride)) {
+				if (bad_format != meta.format) { // once per format, not once per frame
+					fprintf(stderr, "%.1fs: unsupported raw frame format %u, skipping frames\n", wall_s() - t_start, meta.format);
+					bad_format = meta.format;
+				}
+				st.errors++;
+				usleep(20000);
+				continue;
 			}
-			st.errors++;
-			usleep(20000);
-			continue;
 		}
 		bad_format = 0;
 		st.cpu_conv += cpu_ms() - c0;
@@ -967,10 +1099,11 @@ static int run_bridge(const opts_s *o) {
 		st.active_s += wall_s() - active_since;
 	}
 	stats_report(&st, header, true);
+	converter_close(&cv);
 	if (enc_open) {
 		mpp_enc_close(&enc);
 	}
-	free(raw_buf);
+	rga_src_free(raw_src);
 	ms_close(raw);
 	ms_close(out);
 	return (st.errors && st.frames == 0) ? 1 : 0;

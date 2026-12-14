@@ -104,7 +104,7 @@ Removal (`remove_roles`) stops and deletes the units, scripts, configs,
 the venv and the ustreamer binary, the users and groups, the gadget
 configuration, the fstab entries and the overlay, on boards with the
 encoder also `kvmd-media`/`kvmd-mpp-bridge`, the bridge binary and the
-private MPP prefix. `/var/lib/kvmd` (MSD images, PST state) is kept.
+private MPP and librga prefix. `/var/lib/kvmd` (MSD images, PST state) is kept.
 
 ## Direct H.264 (hardware encoder)
 
@@ -114,19 +114,36 @@ next to MJPEG; on boards without that node nothing of the following is
 installed and the role behaves exactly as before.
 
 - `mpp-bridge` (sources vendored in `files/mpp-bridge/`, byte-identical to
-  the `pikvm-mpp-bridge` repository at commit `dd4fecd`, GPL-3.0-or-later)
+  the `pikvm-mpp-bridge` repository at commit `RGACOMMIT`, GPL-3.0-or-later)
   reads the raw UYVY frames ustreamer publishes with
   `--raw-sink=kvmd::ustreamer::raw`, converts them to NV12 and encodes
   H.264 (Constrained Baseline, level 4.0, CBR, SPS/PPS on every IDR) into
   the uStreamer memsink `kvmd::ustreamer::h264`, the object kvmd-media
   reads on a real PiKVM. It encodes only while a viewer is connected, an
   idle KVM pays nothing for it. Unit `kvmd-mpp-bridge.service` (user
-  `kvmd`); the udev rules give group `kvmd` access to `/dev/mpp_service`
-  and to the DMA heaps (`/dev/dma_heap/*`, 0600 root:root by default),
-  which MPP needs to allocate its buffers. The H.264 sink object
+  `kvmd`); the udev rules give group `kvmd` access to `/dev/mpp_service`,
+  to `/dev/rga` and to the DMA heaps (`/dev/dma_heap/*`, 0600 root:root
+  by default), which MPP and the 2D engine need for their buffers. The
+  H.264 sink object
   `/dev/shm/kvmd::ustreamer::h264` is kept across restarts of the bridge:
   kvmd-media holds it open between its sessions and only a restart of
   kvmd-media recovers from a replaced object.
+- The UYVY -> NV12 conversion runs on the Rockchip 2D engine (`/dev/rga`,
+  RGA2-Enhance on the Zero 3) through librga. `pikvm_h264_convert: auto`
+  (the default) uses it and falls back to the NEON conversion of the CPU
+  with one journal line when the engine is missing or a job fails; `rga`
+  and `neon` force one path (`rga` falls back too rather than break the
+  stream) and the unit passes the value to the bridge (`--convert`). The
+  frame copy of the bridge lives in a DMA heap buffer that the engine
+  reads as a dma-buf: the RGA driver maps malloc'ed memory only when its
+  pages are physically contiguous, which a strict IOMMU domain never
+  gives. The CPU cache of that buffer is cleaned before every job, the
+  engine writes straight into the input buffer of the encoder, which
+  the CPU never reads, so no stale cache line can cover the engine
+  output. The engine keeps the chroma of the even frame rows where the
+  CPU path averages both rows; luma is identical. On the Zero 3 the
+  conversion cost the bridge about a quarter of a core on the CPU and
+  about 4 % on the engine.
 - librockchip-mpp is not in Debian: `files/build-mpp.sh` clones it at the
   pinned `pikvm_h264_mpp_commit` and builds it and the bridge on the board
   (about 7 minutes with `-j2` on the 2 GB Zero 3). MPP is installed under
@@ -136,6 +153,13 @@ installed and the role behaves exactly as before.
   holds the sha256 of the commit, of the bridge and script sources and of
   the checksums of the installed files: a later run builds again only when
   one of them changed or a file is missing.
+- librga is not in Debian either and ships no source: the same script
+  checks out `airockchip/librga` at `pikvm_h264_rga_commit`, verifies
+  the checksum of the prebuilt aarch64 library
+  (`pikvm_h264_rga_lib_checksum`) and installs it with its headers under
+  the same prefix; the bridge is then built with `HAVE_RGA=1`. Without
+  `/dev/rga`, or with `pikvm_h264_convert: neon`, no librga is installed
+  and the bridge converts on the CPU only.
 - `kvmd-media.service` (user `kvmd-media`, member of group `kvmd`;
   `kvmd-nginx` joins `kvmd-media` for its socket) pushes the H.264 frames
   from that sink to the browser over the WebSocket `/api/media/ws`, the
@@ -148,9 +172,11 @@ installed and the role behaves exactly as before.
   menu and keeps working. `media.memsink.h264.sink` points kvmd-media at
   the sink.
 - The role builds, starts both units and checks that they stay up and
-  that the encoder produces frames (`mpp-bridge enc` as user `kvmd`) before
-  it switches `features.h264` on; the test repeats after a rebuild or a
-  change of the udev rules. When one of these steps fails, the run
+  that the encoder produces frames with the configured conversion
+  (`mpp-bridge enc --convert=<pikvm_h264_convert>` as user `kvmd`:
+  `rga` fails when the engine does not convert, `auto` only warns) before
+  it switches `features.h264` on; the test repeats after a rebuild, a
+  change of the udev rules or of the units. When one of these steps fails, the run
   prints a warning, stops the units and leaves the Web UI with MJPEG only;
   the rest of the role and the other roles still run.
 
@@ -256,6 +282,12 @@ installed and the role behaves exactly as before.
   takes `pikvm_h264_bitrate` and `pikvm_h264_gop` from its unit. kvmd-media
   advertises `avc1.42E01F` (level 3.1) while the stream is level 4.0, the
   same combination upstream PiKVM ships with its 1080p ustreamer stream.
+- 2D engine path of the bridge (default `auto`): after a failed job the
+  bridge converts on the CPU and retries the engine every 5 seconds
+  without logging again; only the summary line of a bridge run counts
+  the failures (`rga_errors`, `sw_frames`), so a silent degraded state
+  is visible in `journalctl -u kvmd-mpp-bridge`, not in the ansible run.
+
   While a viewer is connected the bridge takes 28-31 % of one core on a
   static 1080p console (measured on the live board), about 38 % with the
   moving test pattern of phase 1, almost all of it the UYVY -> NV12
@@ -383,6 +415,10 @@ curl -sku admin:<password> -X POST 'https://<host>/api/msd/set_connected?connect
 | `pikvm_h264_mpp_device` | `/dev/mpp_service` | Rockchip MPP encoder node; its presence enables Direct H.264 |
 | `pikvm_h264_mpp_repo` | GitHub `rockchip-linux/mpp` | librockchip-mpp source repository |
 | `pikvm_h264_mpp_commit` | `9b56348c…` | pinned MPP commit built on the board |
+| `pikvm_h264_rga_device` | `/dev/rga` | Rockchip 2D engine node; with it the bridge converts on the engine |
+| `pikvm_h264_rga_repo` | GitHub `airockchip/librga` | librga repository, ships the prebuilt aarch64 library and headers |
+| `pikvm_h264_rga_commit` | `2b32edcb…` | pinned librga commit installed on the board |
+| `pikvm_h264_rga_lib_checksum` | `sha256:e150bda7…` | checksum of the shipped `librga.so`, the build refuses any other |
 | `pikvm_h264_mpp_prefix` | `/usr/local/lib/pikvm-mpp` | private install prefix of MPP (`lib/`, `include/`) |
 | `pikvm_h264_build_script` | `{{ pikvm_src_dir }}/build-mpp.sh` | build script (`files/build-mpp.sh`: `check`, `build`) |
 | `pikvm_h264_bridge_src` | `{{ pikvm_src_dir }}/mpp-bridge` | vendored bridge sources |
@@ -391,6 +427,7 @@ curl -sku admin:<password> -X POST 'https://<host>/api/msd/set_connected?connect
 | `pikvm_h264_packages` | `cmake`, `git`, `libdrm-dev` | build packages, installed on boards with the encoder only |
 | `pikvm_h264_bitrate` | `8000` | H.264 bitrate in kbit/s: `h264_bitrate.default` of the Web UI and the bridge |
 | `pikvm_h264_gop` | `30` | frames between IDR frames (1 s at 30 fps) |
+| `pikvm_h264_convert` | `auto` | UYVY -> NV12 conversion of the bridge: `auto` (2D engine, CPU as the fallback), `rga`, `neon` |
 | `pikvm_h264_qp_min` | `12` | lowest QP of the rate control |
 | `pikvm_h264_qp_max` | `51` | highest QP of the rate control |
 | `pikvm_h264_raw_sink_obj` | `kvmd::ustreamer::raw` | ustreamer raw memsink read by the bridge |

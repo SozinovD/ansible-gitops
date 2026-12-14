@@ -9,6 +9,8 @@
     - kvmd.service
     - kvmd-pst.service
     - kvmd-otg.service
+    - kvmd-media.service
+    - kvmd-mpp-bridge.service
   failed_when: false
 
 - name: Remove the OTG gadget configuration
@@ -23,6 +25,8 @@
     - kvmd.service.d
     - kvmd-pst.service
     - kvmd-nginx.service
+    - kvmd-media.service
+    - kvmd-mpp-bridge.service
 
 - name: Unmount the PST directory
   ansible.builtin.shell:
@@ -73,6 +77,9 @@
     - /etc/sudoers.d/99_kvmd
     - /etc/sudoers.d/kvmd-otgmsd
     - "{{ pikvm_lib_dir }}"
+    - "{{ pikvm_h264_bridge_bin }}"
+    - "{{ pikvm_h264_mpp_prefix }}"
+    - "/dev/shm/{{ pikvm_h264_sink_obj }}"
     - "{{ [pikvm_kvmd_venv | dirname, pikvm_src_dir | dirname] | unique }}"
 
 - name: Remove PiKVM users
@@ -83,6 +90,7 @@
     - "{{ pikvm_user }}"
     - "{{ pikvm_nginx_user }}"
     - "{{ pikvm_pst_user }}"
+    - "{{ pikvm_media_user }}"
 
 - name: Remove PiKVM groups
   ansible.builtin.group:
@@ -93,3 +101,4 @@
     - kvmd-selfauth
     - "{{ pikvm_nginx_user }}"
     - "{{ pikvm_pst_user }}"
+    - "{{ pikvm_media_user }}"

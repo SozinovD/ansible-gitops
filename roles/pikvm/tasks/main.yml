@@ -35,6 +35,15 @@
     path: /etc/systemd/system/kvmd.service
   register: pikvm_kvmd_unit_before
 
+- name: Check for the Rockchip MPP encoder
+  ansible.builtin.stat:
+    path: "{{ pikvm_h264_mpp_device }}"
+  register: pikvm_h264_device
+
+- name: Detect the boards with the hardware H.264 encoder
+  ansible.builtin.set_fact:
+    pikvm_h264_supported: "{{ pikvm_h264_device.stat.exists and pikvm_h264_device.stat.ischr }}"
+
 - name: Install PiKVM packages
   ansible.builtin.package:
     name: "{{ pikvm_packages }}"
@@ -46,11 +55,7 @@
   ansible.builtin.group:
     name: "{{ item }}"
     system: true
-  loop:
-    - "{{ pikvm_user }}"
-    - kvmd-selfauth
-    - "{{ pikvm_nginx_user }}"
-    - "{{ pikvm_pst_user }}"
+  loop: "{{ [pikvm_user, 'kvmd-selfauth', pikvm_nginx_user, pikvm_pst_user] + ([pikvm_media_user] if pikvm_h264_supported | bool else []) }}"
 
 - name: Create kvmd users
   ansible.builtin.user:
@@ -67,12 +72,17 @@
       groups: "{{ pikvm_user_groups | join(',') }}"
     - name: "{{ pikvm_nginx_user }}"
       group: "{{ pikvm_nginx_user }}"
-      groups: "{{ pikvm_user }}"
+      groups: "{{ ([pikvm_user] + ([pikvm_media_user] if pikvm_h264_supported | bool else [])) | join(',') }}"
     - name: "{{ pikvm_pst_user }}"
       group: "{{ pikvm_pst_user }}"
       groups: "{{ pikvm_user }}"
+    - name: "{{ pikvm_media_user }}"
+      group: "{{ pikvm_media_user }}"
+      groups: "{{ pikvm_user }}"
+      when: pikvm_h264_supported | bool
   loop_control:
     label: "{{ item.name }}"
+  notify: Restart kvmd-nginx
 
 - name: Create PiKVM directories
   ansible.builtin.file:
@@ -211,7 +221,7 @@
   register: pikvm_udev_rules
 
 - name: Reload udev rules
-  ansible.builtin.shell: udevadm control --reload-rules && udevadm trigger --subsystem-match=video4linux --subsystem-match=media
+  ansible.builtin.shell: udevadm control --reload-rules && udevadm trigger --subsystem-match=video4linux --subsystem-match=media && udevadm trigger --sysname-match={{ pikvm_h264_mpp_device | basename }}
   when: pikvm_udev_rules is changed
   changed_when: false
 
@@ -234,6 +244,10 @@
 
 - name: Install ustreamer
   ansible.builtin.include_tasks: ustreamer.yml
+
+- name: Install the H.264 encoder
+  ansible.builtin.include_tasks: h264.yml
+  when: pikvm_h264_supported | bool
 
 - name: Install kvmd
   ansible.builtin.include_tasks: kvmd.yml

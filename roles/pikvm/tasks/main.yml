@@ -221,7 +221,7 @@
   register: pikvm_udev_rules
 
 - name: Reload udev rules
-  ansible.builtin.shell: udevadm control --reload-rules && udevadm trigger --subsystem-match=video4linux --subsystem-match=media && udevadm trigger --sysname-match={{ pikvm_h264_mpp_device | basename }}
+  ansible.builtin.shell: udevadm control --reload-rules && udevadm trigger --subsystem-match=video4linux --subsystem-match=media --subsystem-match=dma_heap && udevadm trigger --sysname-match={{ pikvm_h264_mpp_device | basename }}
   when: pikvm_udev_rules is changed
   changed_when: false
 

@@ -121,7 +121,9 @@ installed and the role behaves exactly as before.
   the uStreamer memsink `kvmd::ustreamer::h264`, the object kvmd-media
   reads on a real PiKVM. It encodes only while a viewer is connected, an
   idle KVM pays nothing for it. Unit `kvmd-mpp-bridge.service` (user
-  `kvmd`), the encoder node gets group `kvmd` through the udev rules.
+  `kvmd`); the udev rules give group `kvmd` access to `/dev/mpp_service`
+  and to the DMA heaps (`/dev/dma_heap/*`, 0600 root:root by default),
+  which MPP needs to allocate its buffers.
 - librockchip-mpp is not in Debian: `files/build-mpp.sh` clones it at the
   pinned `pikvm_h264_mpp_commit` and builds it and the bridge on the board
   (about 7 minutes with `-j2` on the 2 GB Zero 3). MPP is installed under
@@ -144,7 +146,8 @@ installed and the role behaves exactly as before.
   kvmd-media at the sink.
 - The role builds, starts both units and checks that they stay up and
   that the encoder produces frames (`mpp-bridge enc` as user `kvmd`) before
-  it switches `features.h264` on. When one of these steps fails, the run
+  it switches `features.h264` on; the test repeats after a rebuild or a
+  change of the udev rules. When one of these steps fails, the run
   prints a warning, stops the units and leaves the Web UI with MJPEG only;
   the rest of the role and the other roles still run.
 

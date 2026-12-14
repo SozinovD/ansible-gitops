@@ -48,7 +48,7 @@
       become: true
       become_user: "{{ pikvm_user }}"
       changed_when: false
-      when: pikvm_h264_build is changed
+      when: pikvm_h264_build is changed or pikvm_udev_rules is changed
 
     - name: Install the H.264 units
       ansible.builtin.template:

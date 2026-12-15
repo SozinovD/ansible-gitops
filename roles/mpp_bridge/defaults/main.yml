@@ -12,6 +12,7 @@ mpp_bridge_user_groups:
   - "{{ pikvm_user | default('kvmd') }}"
   - video
 mpp_bridge_run_group: "{{ pikvm_user | default('kvmd') }}"
+mpp_bridge_supplementary_groups: "{{ mpp_bridge_user_groups + [mpp_bridge_user] }}"
 mpp_bridge_packages:
   - libstdc++6
 mpp_bridge_raw_sink_obj: kvmd::ustreamer::raw

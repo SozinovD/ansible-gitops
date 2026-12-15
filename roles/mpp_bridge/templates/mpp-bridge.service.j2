@@ -7,6 +7,7 @@ OnFailure=mpp-bridge-off.service
 Type=simple
 User={{ mpp_bridge_user }}
 Group={{ mpp_bridge_run_group }}
+SupplementaryGroups={{ mpp_bridge_supplementary_groups | join(' ') }}
 UMask=0027
 ExecStart={{ mpp_bridge_install_dir }}/bin/mpp-bridge bridge \
     --raw-sink={{ mpp_bridge_raw_sink_obj }} \

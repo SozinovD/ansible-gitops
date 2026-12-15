@@ -199,9 +199,22 @@
 
     - name: Test the encoder as the service user
       ansible.builtin.command:
-        cmd: "{{ mpp_bridge_install_dir }}/bin/mpp-bridge enc --frames 10 --output none --convert={{ mpp_bridge_convert }}"
-      become: true
-      become_user: "{{ mpp_bridge_user }}"
+        argv:
+          - systemd-run
+          - --quiet
+          - --wait
+          - --pipe
+          - --collect
+          - --property=User={{ mpp_bridge_user }}
+          - --property=Group={{ mpp_bridge_run_group }}
+          - --property=SupplementaryGroups={{ mpp_bridge_supplementary_groups | join(' ') }}
+          - "{{ mpp_bridge_install_dir }}/bin/mpp-bridge"
+          - enc
+          - --frames
+          - "10"
+          - --output
+          - none
+          - --convert={{ mpp_bridge_convert }}
       changed_when: false
       register: mpp_bridge_test
       when: not ansible_check_mode

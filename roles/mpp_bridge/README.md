@@ -73,6 +73,7 @@ order is the host configuration's decision.
 | `mpp_bridge_user` | `mpp-bridge` | service user (system, no login); the udev rules give it `mpp_service`, `rga` and the DMA heaps |
 | `mpp_bridge_user_groups` | `kvmd`, `video` | groups of the service user: `kvmd` for the two memsinks, `video` for `/dev/dri/card0` |
 | `mpp_bridge_run_group` | `kvmd` | group of the unit process: the H.264 sink object is created with it, so kvmd-media can read it |
+| `mpp_bridge_supplementary_groups` | the user groups plus `mpp-bridge` | `SupplementaryGroups=` of the unit: with `Group=` set, systemd takes the groups from here, not from the user database |
 | `mpp_bridge_packages` | `libstdc++6` | runtime packages (the bundled librga needs libstdc++) |
 | `mpp_bridge_raw_sink_obj` | `kvmd::ustreamer::raw` | raw memsink read by the bridge (`pikvm_raw_sink_obj`) |
 | `mpp_bridge_h264_sink_obj` | `kvmd::ustreamer::h264` | H.264 memsink written by the bridge (`pikvm_h264_sink_obj`) |
@@ -99,8 +100,10 @@ order is the host configuration's decision.
    by default on vendor kernels) and triggers the rules.
 5. Installs `mpp-bridge.service` (user `mpp-bridge`, group `kvmd`) and
    `mpp-bridge-off.service` with its script.
-6. Tests the encoder as the service user, starts the unit and verifies it
-   stays up and creates the H.264 sink; a failure ends in the warning above.
+6. Tests the encoder with the user, group and supplementary groups of the
+   unit (a transient `systemd-run` unit, so the test sees the same device
+   permissions as the service), starts the unit and verifies it stays up and
+   creates the H.264 sink; a failure ends in the warning above.
 7. Writes the kvmd override (`pikvm_h264_enabled: true` required for the
    Web UI) and restarts kvmd when it changed.
 

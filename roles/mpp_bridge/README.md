@@ -63,7 +63,7 @@ order is the host configuration's decision.
 | Variable | Default | Description |
 | --- | --- | --- |
 | `mpp_bridge_version` | `1.0.0` | release of pikvm-mpp-bridge to install |
-| `mpp_bridge_url` | `https://git.example.com/me/pikvm-mpp-bridge/releases/download/v{{ mpp_bridge_version }}/mpp-bridge-{{ mpp_bridge_version }}-linux-aarch64.tar.gz` | download URL of the release tarball; the default is a placeholder, the real location is host configuration. The device downloads it with `get_url`: it must reach it without interactive login (for example a public release of a git forge on the device's network) |
+| `mpp_bridge_url` | `https://git.example.com/me/pikvm-mpp-bridge/releases/download/v{{ mpp_bridge_version }}/mpp-bridge-{{ mpp_bridge_version }}-linux-aarch64.tar.gz` | download URL of the release tarball; the default is a placeholder, the real location is host configuration. The device downloads it with `get_url`: it must be able to resolve the host name (DNS or `/etc/hosts`) and reach it without interactive login (for example a public release of a git forge on the device's network) |
 | `mpp_bridge_checksum` | `sha256:…` | sha256 of the tarball, the download refuses any other file; change it together with the version |
 | `mpp_bridge_install_dir` | `/opt/mpp-bridge` | symlink to the installed release `/opt/mpp-bridge-<version>-linux-aarch64` (`bin/mpp-bridge`, `lib/librga.so`); the unit starts `bin/mpp-bridge` through it |
 | `mpp_bridge_cache_dir` | `/var/cache/mpp-bridge` | download directory, removed after the install |
@@ -94,7 +94,10 @@ order is the host configuration's decision.
 3. Downloads the release into `mpp_bridge_cache_dir` against the checksum,
    unpacks it next to `mpp_bridge_install_dir`, points the symlink at it and
    removes the previous release; nothing happens again while
-   `mpp-bridge --version` reports `mpp_bridge_version`.
+   `mpp-bridge --version` reports `mpp_bridge_version`. When the device
+   cannot resolve or reach the host of `mpp_bridge_url`, the role stops
+   with a message naming the URL and the error, and the run ends in the
+   warning below (the bridge is stopped, Direct H.264 is not offered).
 4. Installs `/etc/udev/rules.d/99-mpp-bridge.rules` (`mpp_service`, `rga`,
    `SUBSYSTEM=="dma_heap"`, group `mpp-bridge`, mode 0660; 0600 root:root
    by default on vendor kernels) and triggers the rules.

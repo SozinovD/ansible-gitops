@@ -110,6 +110,16 @@
             owner: root
             group: root
             mode: "0644"
+          register: mpp_bridge_download
+          ignore_errors: true
+
+        - name: Report a failed download
+          ansible.builtin.fail:
+            msg: >-
+              Could not download {{ mpp_bridge_url }}: {{ mpp_bridge_download.msg | default('unknown error') }}.
+              The device must be able to resolve the host of mpp_bridge_url (DNS or /etc/hosts) and reach it
+              without a login, see roles/mpp_bridge/README.md.
+          when: mpp_bridge_download is failed
 
         - name: Unpack the release artifact
           ansible.builtin.unarchive:

@@ -1,0 +1,309 @@
+---
+- name: Check for the hardware H.264 encoder
+  ansible.builtin.stat:
+    path: "{{ mpp_bridge_device }}"
+  register: mpp_bridge_device_stat
+
+- name: Check for the Rockchip 2D engine
+  ansible.builtin.stat:
+    path: "{{ mpp_bridge_rga_device }}"
+  register: mpp_bridge_rga_stat
+
+- name: Set the encoder state
+  ansible.builtin.set_fact:
+    mpp_bridge_supported: "{{ mpp_bridge_device_stat.stat.exists and mpp_bridge_device_stat.stat.ischr }}"
+    mpp_bridge_rga_enabled: "{{ mpp_bridge_convert != 'neon' and mpp_bridge_rga_stat.stat.exists and mpp_bridge_rga_stat.stat.ischr }}"
+
+- name: Report a board without the encoder
+  ansible.builtin.debug:
+    msg: >-
+      {{ mpp_bridge_device }} is not a character device: this board has no Rockchip hardware
+      H.264 encoder, the MPP bridge is not installed. Remove mpp_bridge from the roles of this host.
+  when: not mpp_bridge_supported | bool
+
+- name: Hide Direct H.264 without the encoder
+  ansible.builtin.file:
+    path: "{{ mpp_bridge_override_file }}"
+    state: absent
+  register: mpp_bridge_override_removed
+  notify: Restart kvmd for the MPP bridge
+  when: not mpp_bridge_supported | bool
+
+- name: Install the MPP bridge
+  when: mpp_bridge_supported | bool
+  block:
+    - name: Check for an installed kvmd
+      ansible.builtin.stat:
+        path: /etc/systemd/system/kvmd.service
+      register: mpp_bridge_kvmd_unit
+
+    - name: Refuse to run without the pikvm role
+      ansible.builtin.fail:
+        msg: add pikvm before mpp_bridge to extra_roles, it creates the kvmd user and the H.264 media proxy
+      when: not mpp_bridge_kvmd_unit.stat.exists
+
+    - name: Require an aarch64 board
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['architecture'] in ['aarch64', 'arm64']
+          - mpp_bridge_convert in ['auto', 'rga', 'neon']
+          - mpp_bridge_bitrate | int > 0
+          - mpp_bridge_gop | int > 0
+        quiet: true
+
+    - name: Warn when the Web UI does not offer H.264
+      ansible.builtin.debug:
+        msg: >-
+          pikvm_h264_enabled is false: the bridge encodes the stream, but the Web UI offers no
+          Direct H.264. Set pikvm_h264_enabled: true for this host.
+      when: not pikvm_h264_enabled | default(false) | bool
+
+    - name: Install the runtime packages
+      ansible.builtin.package:
+        name: "{{ mpp_bridge_packages }}"
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Create the bridge group
+      ansible.builtin.group:
+        name: "{{ mpp_bridge_user }}"
+        system: true
+
+    - name: Create the bridge user
+      ansible.builtin.user:
+        name: "{{ mpp_bridge_user }}"
+        group: "{{ mpp_bridge_user }}"
+        groups: "{{ mpp_bridge_user_groups | join(',') }}"
+        system: true
+        shell: /usr/sbin/nologin
+        home: /nonexistent
+        create_home: false
+
+    - name: Check the installed bridge version
+      ansible.builtin.command:
+        cmd: "{{ mpp_bridge_install_dir }}/bin/mpp-bridge --version"
+      register: mpp_bridge_installed
+      changed_when: false
+      failed_when: false
+
+    - name: Record whether the release artifact gets installed
+      ansible.builtin.set_fact:
+        mpp_bridge_reinstalled: "{{ mpp_bridge_installed.stdout | default('') | trim != 'mpp-bridge ' ~ mpp_bridge_version }}"
+
+    - name: Install the release artifact
+      when: mpp_bridge_reinstalled | bool
+      block:
+        - name: Create the cache directory
+          ansible.builtin.file:
+            path: "{{ mpp_bridge_cache_dir }}"
+            state: directory
+            owner: root
+            group: root
+            mode: "0755"
+
+        - name: Download the release artifact
+          ansible.builtin.get_url:
+            url: "{{ mpp_bridge_url }}"
+            dest: "{{ mpp_bridge_cache_dir }}/{{ mpp_bridge_release_name }}.tar.gz"
+            checksum: "{{ mpp_bridge_checksum }}"
+            owner: root
+            group: root
+            mode: "0644"
+          register: mpp_bridge_download
+          ignore_errors: true
+
+        - name: Report a failed download
+          ansible.builtin.fail:
+            msg: >-
+              Could not download {{ mpp_bridge_url }}: {{ mpp_bridge_download.msg | default('unknown error') }}.
+              The device must be able to resolve the host of mpp_bridge_url (DNS or /etc/hosts) and reach it
+              without a login, see roles/mpp_bridge/README.md.
+          when: mpp_bridge_download is failed
+
+        - name: Unpack the release artifact
+          ansible.builtin.unarchive:
+            src: "{{ mpp_bridge_cache_dir }}/{{ mpp_bridge_release_name }}.tar.gz"
+            dest: "{{ mpp_bridge_install_dir | dirname }}"
+            remote_src: true
+            owner: root
+            group: root
+
+        - name: Find the previous releases
+          ansible.builtin.find:
+            paths: "{{ mpp_bridge_install_dir | dirname }}"
+            pattern: "mpp-bridge-*-linux-aarch64"
+            file_type: directory
+          register: mpp_bridge_releases
+
+        - name: Remove the previous releases
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: absent
+          loop: "{{ mpp_bridge_releases.files | map(attribute='path') | reject('in', [mpp_bridge_install_dir | dirname ~ '/' ~ mpp_bridge_release_name]) | list }}"
+
+        - name: Point the install directory at the release
+          ansible.builtin.file:
+            src: "{{ mpp_bridge_install_dir | dirname }}/{{ mpp_bridge_release_name }}"
+            dest: "{{ mpp_bridge_install_dir }}"
+            owner: root
+            group: root
+            state: link
+            force: true
+
+        - name: Remove the downloaded archive
+          ansible.builtin.file:
+            path: "{{ mpp_bridge_cache_dir }}"
+            state: absent
+
+    - name: Create the bridge script directory
+      ansible.builtin.file:
+        path: "{{ mpp_bridge_lib_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install the failure handler script
+      ansible.builtin.template:
+        src: mpp-bridge-off.sh.j2
+        dest: "{{ mpp_bridge_lib_dir }}/mpp-bridge-off"
+        owner: root
+        group: root
+        mode: "0755"
+        validate: sh -n %s
+
+    - name: Install the udev rules of the encoder devices
+      ansible.builtin.template:
+        src: 99-mpp-bridge.rules.j2
+        dest: /etc/udev/rules.d/99-mpp-bridge.rules
+        owner: root
+        group: root
+        mode: "0644"
+      register: mpp_bridge_udev_rules
+
+    - name: Apply the udev rules to the encoder devices
+      ansible.builtin.shell: >-
+        udevadm control --reload-rules && udevadm trigger --subsystem-match=dma_heap
+        && udevadm trigger --sysname-match={{ mpp_bridge_device | basename }}
+        {{ '&& udevadm trigger --sysname-match=' ~ (mpp_bridge_rga_device | basename) if mpp_bridge_rga_enabled | bool else '' }}
+      when: mpp_bridge_udev_rules is changed
+      changed_when: false
+
+    - name: Install the bridge units
+      ansible.builtin.template:
+        src: "{{ item }}.j2"
+        dest: "/etc/systemd/system/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - mpp-bridge.service
+        - mpp-bridge-off.service
+      register: mpp_bridge_units
+
+    - name: Reload the systemd manager
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: mpp_bridge_units is changed
+
+    - name: Test the encoder as the service user
+      ansible.builtin.command:
+        argv:
+          - systemd-run
+          - --quiet
+          - --wait
+          - --pipe
+          - --collect
+          - --property=User={{ mpp_bridge_user }}
+          - --property=Group={{ mpp_bridge_run_group }}
+          - --property=SupplementaryGroups={{ mpp_bridge_supplementary_groups | join(' ') }}
+          - "{{ mpp_bridge_install_dir }}/bin/mpp-bridge"
+          - enc
+          - --frames
+          - "10"
+          - --output
+          - none
+          - --convert={{ mpp_bridge_convert }}
+      changed_when: false
+      register: mpp_bridge_test
+      when: not ansible_check_mode
+
+    - name: Warn when the 2D engine did not convert
+      ansible.builtin.debug:
+        msg: >-
+          The bridge converted on the CPU although {{ mpp_bridge_convert }} asks for the 2D engine
+          ({{ mpp_bridge_rga_device }}); the stream still works. RGA lines of the test:
+          {{ (mpp_bridge_test.stderr | default('') | split('\n') | select('search', 'RGA') | list) }}
+      when:
+        - mpp_bridge_rga_enabled | bool
+        - mpp_bridge_convert == 'auto'
+        - mpp_bridge_test is not skipped
+        - "'Rockchip 2D engine' not in (mpp_bridge_test.stdout ~ mpp_bridge_test.stderr)"
+
+    - name: Start the bridge
+      ansible.builtin.systemd_service:
+        name: mpp-bridge.service
+        enabled: true
+        state: "{{ 'restarted' if (mpp_bridge_reinstalled | bool or mpp_bridge_units is changed) else 'started' }}"
+      when: not ansible_check_mode
+
+    - name: Verify that the bridge stays up
+      ansible.builtin.shell: |
+        pid=$(systemctl show mpp-bridge --property=MainPID --value)
+        i=0
+        while [ "$i" -lt 15 ] && [ ! -e "/dev/shm/{{ mpp_bridge_h264_sink_obj }}" ]; do
+            sleep 1
+            i=$((i + 1))
+        done
+        sleep 2
+        test "$pid" != 0 && test "$pid" = "$(systemctl show mpp-bridge --property=MainPID --value)" || {
+            echo "mpp-bridge is not staying up, check journalctl -u mpp-bridge" >&2
+            exit 1
+        }
+        test -e "/dev/shm/{{ mpp_bridge_h264_sink_obj }}" || {
+            echo "no {{ mpp_bridge_h264_sink_obj }} sink" >&2
+            exit 1
+        }
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Offer Direct H.264 in the Web UI
+      ansible.builtin.template:
+        src: h264-override.yaml.j2
+        dest: "{{ mpp_bridge_override_file }}"
+        owner: root
+        group: root
+        mode: "0644"
+      register: mpp_bridge_override
+      notify: Restart kvmd for the MPP bridge
+      when: pikvm_h264_enabled | default(false) | bool
+
+    - name: Hide Direct H.264 when PiKVM does not serve it
+      ansible.builtin.file:
+        path: "{{ mpp_bridge_override_file }}"
+        state: absent
+      register: mpp_bridge_override_cleared
+      notify: Restart kvmd for the MPP bridge
+      when: not pikvm_h264_enabled | default(false) | bool
+
+  rescue:
+    - name: Report the failed encoder
+      ansible.builtin.debug:
+        msg: >-
+          The hardware H.264 encoder is not usable ({{ ansible_failed_task.name | default('unknown task') }}):
+          the bridge is stopped and the Web UI offers MJPEG only; MJPEG and HID are not affected.
+          See the task output above and journalctl -u mpp-bridge; the next run tests the encoder again.
+
+    - name: Hide Direct H.264 after the failure
+      ansible.builtin.file:
+        path: "{{ mpp_bridge_override_file }}"
+        state: absent
+      register: mpp_bridge_override_removed
+      notify: Restart kvmd for the MPP bridge
+
+    - name: Stop the bridge
+      ansible.builtin.systemd_service:
+        name: mpp-bridge.service
+        state: stopped
+      failed_when: false

@@ -1,0 +1,11 @@
+---
+- name: Restart kvmd for the MPP bridge
+  ansible.builtin.shell: |
+    if systemctl is-active --quiet kvmd.service; then
+        systemctl restart kvmd.service
+    fi
+  changed_when: false
+  when: >-
+    (mpp_bridge_override is defined and mpp_bridge_override is changed)
+    or (mpp_bridge_override_cleared is defined and mpp_bridge_override_cleared is changed)
+    or (mpp_bridge_override_removed is defined and mpp_bridge_override_removed is changed)

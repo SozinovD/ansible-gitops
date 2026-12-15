@@ -23,6 +23,13 @@ pikvm_streamer_workers: 3
 pikvm_streamer_quality: 80
 pikvm_streamer_desired_fps: 30
 pikvm_streamer_drop_same_frames: 30
+pikvm_h264_enabled: false
+pikvm_h264_bitrate: 0
+pikvm_h264_gop: 30
+pikvm_raw_sink_obj: kvmd::ustreamer::raw
+pikvm_h264_sink_obj: kvmd::ustreamer::h264
+pikvm_media_user: kvmd-media
+pikvm_media_socket: /run/kvmd/media.sock
 pikvm_http_port: 80
 pikvm_https_enabled: true
 pikvm_https_port: 443

@@ -1,0 +1,17 @@
+---
+host_groups:
+  - servers
+
+# PiKVM on a Rockchip board with the hardware H.264 encoder (/dev/mpp_service):
+# mpp_bridge installs the release artifact of pikvm-mpp-bridge and has to run
+# after pikvm, which serves the stream when pikvm_h264_enabled is true. The
+# download location is host configuration (the role default is a placeholder),
+# the device must be able to reach it.
+extra_roles:
+  - swap
+  - csi_hdmi_in
+  - pikvm
+  - mpp_bridge
+
+pikvm_h264_enabled: true
+mpp_bridge_url: "https://git.example.com/me/pikvm-mpp-bridge/releases/download/v1.0.0/mpp-bridge-1.0.0-linux-aarch64.tar.gz"

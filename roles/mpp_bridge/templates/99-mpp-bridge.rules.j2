@@ -1,0 +1,5 @@
+{% if mpp_bridge_rga_enabled | default(false) %}
+KERNEL=="{{ mpp_bridge_rga_device | basename }}", GROUP="{{ mpp_bridge_user }}", MODE="0660"
+{% endif %}
+KERNEL=="{{ mpp_bridge_device | basename }}", GROUP="{{ mpp_bridge_user }}", MODE="0660"
+SUBSYSTEM=="dma_heap", GROUP="{{ mpp_bridge_user }}", MODE="0660"

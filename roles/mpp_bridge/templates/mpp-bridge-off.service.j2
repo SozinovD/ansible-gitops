@@ -1,0 +1,7 @@
+[Unit]
+Description=MPP H.264 bridge: turn Direct H.264 off when the bridge keeps failing
+After=kvmd.service
+
+[Service]
+Type=oneshot
+ExecStart={{ mpp_bridge_lib_dir }}/mpp-bridge-off

@@ -1,0 +1,16 @@
+[Unit]
+Description=PiKVM - Media proxy server
+After=kvmd.service
+
+[Service]
+User={{ pikvm_media_user }}
+Group={{ pikvm_media_user }}
+Type=simple
+Restart=always
+RestartSec=3
+
+ExecStart={{ pikvm_kvmd_venv }}/bin/kvmd-media --run
+TimeoutStopSec=3
+
+[Install]
+WantedBy=multi-user.target

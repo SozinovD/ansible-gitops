@@ -23,8 +23,9 @@ full ISP crop and the full mainpath crop, 1920x1080 max).
   files to `/usr/share/kvmd`, links the console scripts to `/usr/bin`,
   the platform config to `/usr/lib/kvmd` (`PIKVM_MODEL=v2`,
   `PIKVM_BOARD=radxa-zero3`).
-- Creates the `kvmd`, `kvmd-nginx` and `kvmd-pst` system users and groups,
-  the udev rules (`/dev/kvmd-video` -> `rkisp_mainpath`, `/dev/media0`),
+- Creates the `kvmd`, `kvmd-nginx` and `kvmd-pst` system users and groups
+  (plus `kvmd-media` on boards with the hardware encoder, see Direct
+  H.264), the udev rules (`/dev/kvmd-video` -> `rkisp_mainpath`, `/dev/media0`),
   tmpfiles for `/run/kvmd`; the only sudo rule lets kvmd remount the mass
   storage (see PST and mass storage below).
 - Streamer: kvmd runs it through `/usr/local/lib/pikvm/ustreamer-wrapper.sh`,
@@ -101,8 +102,44 @@ full ISP crop and the full mainpath crop, 1920x1080 max).
 
 Removal (`remove_roles`) stops and deletes the units, scripts, configs,
 the venv and the ustreamer binary, the users and groups, the gadget
-configuration, the fstab entries and the overlay. `/var/lib/kvmd` (MSD
-images, PST state) is kept.
+configuration, the fstab entries and the overlay, with H.264 enabled
+also `kvmd-media`. The encoder of an H.264 source belongs to its own role
+(`mpp_bridge`) and is removed with it. `/var/lib/kvmd` (MSD images, PST
+state) is kept.
+
+## Direct H.264 (optional)
+
+With `pikvm_h264_enabled: true` the role publishes the raw frames of
+ustreamer and serves an H.264 stream to the Web UI, but it does not
+encode: the stream comes from another role, on Rockchip boards with
+`/dev/mpp_service` that is `mpp_bridge` (the release artifact of
+pikvm-mpp-bridge), which has to run after `pikvm` in `extra_roles`. The
+feature is off by default: without it nothing of the following is installed
+and the role behaves exactly as before.
+
+- ustreamer gets `--raw-sink=kvmd::ustreamer::raw --raw-sink-rm`
+  (`pikvm_raw_sink_obj`): it publishes every captured frame (UYVY) as a raw
+  memsink, but only while something reads it, so an idle KVM pays nothing.
+- `kvmd-media.service` (user `kvmd-media`, member of group `kvmd`;
+  `kvmd-nginx` joins `kvmd-media` for its socket) pushes the H.264 frames
+  from the memsink `kvmd::ustreamer::h264` (`pikvm_h264_sink_obj`) to the
+  browser over the WebSocket `/api/media/ws`, the Web UI decodes them with
+  WebCodecs ("Direct H.264"). `media.memsink.h264.sink` in the kvmd config
+  points kvmd-media at that sink; the nginx locations come from
+  `/usr/share/kvmd/extras/media`, which `nginx.conf.mako` already includes.
+- The Web UI shows the stream mode menu only while
+  `kvmd.streamer.h264_bitrate.default` is greater than 0. This role renders
+  the key with `pikvm_h264_bitrate` (default 0: the menu is hidden) and
+  `h264_gop.default` with `pikvm_h264_gop`; the role that produces the
+  stream enables the mode with a file in `/etc/kvmd/override.d/` and
+  removes it when its encoder fails, so the menu never offers a stream
+  nobody produces. MJPEG stays in the menu and keeps working.
+
+The contract with the source: it reads `kvmd::ustreamer::raw` (0660, group
+`kvmd`), converts and encodes the frames, and publishes them in
+`kvmd::ustreamer::h264` (0660, group `kvmd`) with the uStreamer memsink
+protocol; it should keep that object across its restarts, because
+kvmd-media holds it mapped between sessions.
 
 ## Known limitations and TODO
 
@@ -193,10 +230,23 @@ images, PST state) is kept.
   ships its own `otgmsd-remount` that changes the bind mount only (see
   below), and `/etc/sudoers.d/kvmd-otgmsd` allows the `kvmd` user to run
   exactly that script with the arguments `rw` and `ro`; kvmd has no other
-  sudo rights. The janus/media extras in
+  sudo rights. The janus extras in
   `/usr/share/kvmd/extras`
-  define nginx upstreams to sockets that never exist here; nginx accepts
-  them, the Web UI only uses them when Janus (WebRTC) is installed.
+  define an nginx upstream to a socket that never exists here; nginx accepts
+  it, the Web UI only uses it when Janus (WebRTC) is installed.
+- Direct H.264 (`pikvm_h264_enabled` with an H.264 source such as
+  `mpp_bridge`): kvmd 4.136 does not fall back from Direct H.264 to MJPEG
+  by itself, so the source decides whether the Web UI offers the mode. This
+  role keeps `h264_bitrate.default` at 0 (the menu is hidden) and the
+  source enables it with a kvmd override only while its encoder works;
+  `mpp_bridge` removes that override and restarts kvmd when its bridge
+  fails, between pulls too through the `OnFailure` unit of the bridge, so
+  the Web UI returns to MJPEG without manual steps. MJPEG and HID are not
+  affected by the bridge. The bitrate and GOP sliders of the Web UI restart
+  ustreamer but do not reach an external encoder: the source sets both from
+  its own variables. kvmd-media advertises `avc1.42E01F` (level 3.1) while
+  the MPP stream is level 4.0, the same combination upstream PiKVM ships
+  with its 1080p ustreamer stream.
 - Mass storage is verified with a generated 64 MiB ext2 image (see
   "Validated"): connect through the API/Web UI (`set_params?image=...`,
   the parameter is `image`), the NanoPi sees the drive, mounts it read-write,
@@ -313,6 +363,13 @@ curl -sku admin:<password> -X POST 'https://<host>/api/msd/set_connected?connect
 | `pikvm_streamer_quality` | `80` | default JPEG quality (`--quality`) |
 | `pikvm_streamer_desired_fps` | `30` | default `--desired-fps` |
 | `pikvm_streamer_drop_same_frames` | `30` | `--drop-same-frames` |
+| `pikvm_h264_enabled` | `false` | serve H.264: ustreamer `--raw-sink`, `kvmd-media` unit, user and config; the stream comes from another role (`mpp_bridge`), which has to run after `pikvm` |
+| `pikvm_h264_bitrate` | `0` | `h264_bitrate.default` of the Web UI in kbit/s; 0 hides the Direct H.264 menu, the H.264 source enables it with a kvmd override |
+| `pikvm_h264_gop` | `30` | `h264_gop.default` of the Web UI, frames between key frames |
+| `pikvm_raw_sink_obj` | `kvmd::ustreamer::raw` | ustreamer raw memsink (UYVY frames) an H.264 source reads |
+| `pikvm_h264_sink_obj` | `kvmd::ustreamer::h264` | H.264 memsink kvmd-media reads, written by the H.264 source |
+| `pikvm_media_user` | `kvmd-media` | kvmd-media user, member of group `kvmd` |
+| `pikvm_media_socket` | `/run/kvmd/media.sock` | kvmd-media unix socket (nginx `/api/media/ws`) |
 | `pikvm_http_port` | `80` | HTTP port (redirects to HTTPS) |
 | `pikvm_https_enabled` | `true` | HTTPS in kvmd-nginx |
 | `pikvm_https_port` | `443` | HTTPS port |
@@ -345,7 +402,9 @@ curl -sku admin:<password> -X POST 'https://<host>/api/msd/set_connected?connect
 ## Dependencies
 
 None declared. `csi_hdmi_in` must run before `pikvm` in `extra_roles`
-(the role fails otherwise); `radxa_i2c3` must not be combined with
+(the role fails otherwise); an H.264 source such as `mpp_bridge` must run
+after `pikvm`, which owns the kvmd user and the H.264 config (not a `meta`
+dependency, see `roles/mpp_bridge/README.md`); `radxa_i2c3` must not be combined with
 `pikvm` (`local.yml` fails before any change when both are listed, see the
 limitations above). Ports 80/443 must be free: the
 distro `nginx.service` is disabled, other web servers (`caddy` in docker)

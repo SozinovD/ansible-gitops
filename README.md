@@ -569,7 +569,8 @@ assigned to the commit, so artifact and tag always match. Push a manual tag
 | [`pisugar`](roles/pisugar/) | PiSugar battery hat, low battery shutdown |
 | [`radxa_i2c3`](roles/radxa_i2c3/) | i2c3 on Zero 3 header pins 3/5 (Armbian overlay) |
 | [`csi_hdmi_in`](roles/csi_hdmi_in/) | TC358743 HDMI-in CSI adapter on Radxa Zero 3 (Armbian vendor kernel): overlay, patched module, EDID, capture helpers |
-| [`pikvm`](roles/pikvm/) | PiKVM (ustreamer + kvmd + Web UI) on the Radxa Zero 3 HDMI-in pipeline, USB OTG HID by default (not together with `radxa_i2c3`) |
+| [`pikvm`](roles/pikvm/) | PiKVM (ustreamer + kvmd + Web UI) on the Radxa Zero 3 HDMI-in pipeline, USB OTG HID by default (not together with `radxa_i2c3`), optional H.264 serving (`pikvm_h264_enabled`) for an external encoder role |
+| [`mpp_bridge`](roles/mpp_bridge/) | MPP H.264 bridge for PiKVM from the release artifact of pikvm-mpp-bridge: hardware H.264 on Rockchip boards with `/dev/mpp_service`, runs after `pikvm` |
 | [`wifi_hotspot`](roles/wifi_hotspot/) | Wi-Fi fallback hotspot with captive portal in docker |
 | [`wifi_stability`](roles/wifi_stability/) | watchdog + AIC8800 wifi freeze mitigations |
 | [`swap`](roles/swap/) | swap file on btrfs, ext4, xfs, f2fs, ... (NOCOW and own subvolume on btrfs) + Armbian zram as the first tier |
@@ -613,6 +614,7 @@ roles/pisugar/                  PiSugar battery hat, low battery shutdown
 roles/radxa_i2c3/               i2c3 overlay for the Zero 3 40-pin header
 roles/csi_hdmi_in/              TC358743 HDMI-in adapter fix for Radxa Zero 3 (overlay, patched module, EDID)
 roles/pikvm/                    PiKVM (ustreamer + kvmd + Web UI) on the Zero 3 HDMI-in pipeline
+roles/mpp_bridge/               MPP H.264 bridge for PiKVM from a release artifact, Rockchip boards with /dev/mpp_service
 roles/wifi_hotspot/             Wi-Fi fallback hotspot with captive portal in docker
 roles/wifi_stability/           watchdog + AIC8800 wifi freeze mitigations
 roles/swap/                     swap file on any common Linux filesystem + Armbian zram swap

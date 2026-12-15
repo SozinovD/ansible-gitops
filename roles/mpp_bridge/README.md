@@ -119,8 +119,10 @@ the 2D engine (RGA2-Enhance) with no error or software frame, a 20 s live
 run against the real ustreamer raw sink delivered 597 frames at 30.1 fps
 (Constrained Baseline, level 4.0, 1920x1080, encoder latency p50 12.8 ms,
 key frame request answered in 43 ms on average), decoded without errors.
-The device resolved the forge only through an `/etc/hosts` entry: its DNS
-server does not know the name.
+The device resolved the forge through its own DNS, no `/etc/hosts` entry is
+needed. Check it with `getent ahosts <host>`: `resolvectl query` also tries
+the canonical name of such a record over LLMNR and may report an error
+although the name resolves.
 
 The artifact needs glibc 2.38 symbols and libstdc++ (the bundled librga):
 Debian trixie / Ubuntu 24.04 or newer, older distributions cannot load it.
